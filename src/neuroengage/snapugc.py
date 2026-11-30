@@ -267,6 +267,23 @@ def download_videos(
     return log
 
 
+SOURCE_OF_STATUS = {"ok": "official", "ok_mirror": "mirror"}
+
+
+def download_sources(*logs: pd.DataFrame) -> pd.DataFrame:
+    """``video_id, source`` (official/mirror) from download logs, oldest log first.
+
+    A video keeps the source of its *first* successful download, i.e. the file
+    TRIBE processed when it was first extracted.
+    """
+    frames = [lg[["video_id", "status"]] for lg in logs if len(lg)]
+    if not frames:
+        return pd.DataFrame(columns=["video_id", "source"])
+    log = pd.concat(frames, ignore_index=True)
+    log = log.assign(video_id=log["video_id"].astype(str), source=log["status"].map(SOURCE_OF_STATUS))
+    return log.dropna(subset=["source"]).drop_duplicates("video_id")[["video_id", "source"]].reset_index(drop=True)
+
+
 def text_baselines(labels: pd.DataFrame) -> pd.DataFrame:
     """Cheap metadata baselines from title/description (if present)."""
     out = pd.DataFrame({"video_id": labels["video_id"]})

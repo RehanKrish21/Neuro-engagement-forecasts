@@ -14,8 +14,32 @@ def _clicks(bpm, seconds=8.0, start=0.0, amp=0.5):
 
 
 def test_silence_and_empty():
-    assert descriptors(np.zeros(0, np.float32))["has_audio"] == 0
-    assert descriptors(np.zeros(SR * 3, np.float32))["has_audio"] == 0
+    for wav in (np.zeros(0, np.float32), np.zeros(SR * 3, np.float32)):
+        d = descriptors(wav)
+        assert d["has_audio"] == 0
+        assert d["loud_mean"] == -90 and d["silence_frac_first2s"] == 1   # silent, not full-scale
+
+
+def test_too_short_for_a_beat():
+    tone = (0.5 * np.sin(2 * np.pi * 440 * np.arange(int(0.7 * SR)) / SR)).astype(np.float32)
+    d = descriptors(tone)
+    assert d["has_audio"] == 1 and d["tempo_bpm"] == 0 and d["beat_strength"] == 0
+
+
+def test_tag_averages_weight_windows_by_length():
+    from neuroengage.audio import AudioTagger
+
+    tagger = AudioTagger.__new__(AudioTagger)
+    tagger.tag_ids = {"speech": 0, "music": 1}
+
+    def fake_run(chunks):  # "music" probability = 1 for the short last window, 0 otherwise
+        probs = np.array([[0.0, float(len(c) < 2 * SR and i == len(chunks) - 1)] for i, c in enumerate(chunks)])
+        return probs, probs.copy()
+
+    tagger._run = fake_run
+    feats, emb = tagger.tag(np.zeros(int(10.5 * SR), np.float32))   # one 10 s window + 0.5 s
+    assert abs(feats["tag_music_mean"] - 0.5 / 10.5) < 1e-6         # not 0.5
+    assert abs(emb["mean"][1] - 0.5 / 10.5) < 1e-6
 
 
 def test_beat_tempo_and_onsets():
@@ -80,7 +104,7 @@ def test_audio_section_in_report(tmp_path):
 
     manifest, ts = make_score_dataset(seed=21, n_creators=8, videos_per_creator=10)
     audio = _synthetic_audio_table(manifest, ts)
-    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, audio_features=audio)
+    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, n_perm=0, audio_features=audio)
     m = pd.read_csv(tmp_path / "audio_comparison_metrics.csv")
     expected = {"baseline", "brain", "audio_descriptors", "audio_tags", "audio_interpretable", "audio_ast",
                 "brain+audio_interpretable", "baseline+audio_interpretable", "avg(brain,audio_ast)"}
@@ -100,7 +124,7 @@ def test_audio_section_uses_raw_overlap(tmp_path):
     manifest, ts = make_score_dataset(seed=22, n_creators=8, videos_per_creator=10)
     raw = _synthetic_raw(manifest, ts, dims=30)
     audio = _synthetic_audio_table(manifest, ts)
-    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50,
+    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, n_perm=0,
                        raw_features=raw, audio_features=audio)
     m = set(pd.read_csv(tmp_path / "audio_comparison_metrics.csv")["feature_set"])
     assert {"raw_video", "raw_video+audio_ast", "avg(raw_video,audio_ast)"} <= m
@@ -126,5 +150,5 @@ def test_cli_audio_from(tmp_path):
     manifest.to_csv(tmp_path / "m.csv", index=False)
     ts.to_csv(tmp_path / "ts.csv", index=False)
     main(["train-scores", "--manifest", str(tmp_path / "m.csv"), "--timeseries", str(tmp_path / "ts.csv"),
-          "--targets", "ecr", "--n-boot", "50", "--audio-from", str(adir), "--out", str(tmp_path / "run")])
+          "--targets", "ecr", "--n-boot", "50", "--n-perm", "5", "--cv-repeats", "2", "--audio-from", str(adir), "--out", str(tmp_path / "run")])
     assert (tmp_path / "run" / "audio_comparison_metrics.csv").exists()

@@ -6,6 +6,9 @@ processes write to the same ``preds/`` folder (one file per video, so they
 never collide) but use separate TRIBE feature caches, because the cache's
 shared array files are not safe for concurrent writers. Finished videos are
 skipped, so re-running resumes.
+
+If a process dies, its shard table is missing; the final table is then rebuilt
+from ``preds/`` so every finished video (including carried-over ones) is kept.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .tribe_runner import merge_shards
+from .tribe_runner import load_table, merge_shards
 
 logger = logging.getLogger(__name__)
 
@@ -44,13 +47,15 @@ def run_extract_on_gpus(
     max_hours: float | None = None,
     poll_seconds: float = 60.0,
     command: list[str] | None = None,
+    rebuild_command: list[str] | None = None,
 ) -> Path:
     """Extract all videos in ``manifest_path`` using one process per GPU.
 
     Prints progress (videos done, rate, ETA) every ``poll_seconds``; shard logs
     go to ``<out_dir>/logs/shard<k>.log``. Returns the path of the merged
     ``network_timeseries`` table. ``command`` replaces the
-    ``python -m neuroengage.cli extract`` prefix (used in tests).
+    ``python -m neuroengage.cli extract`` prefix and ``rebuild_command`` the
+    ``python -m neuroengage.cli timeseries-from-preds`` prefix (used in tests).
     """
     out_dir = Path(out_dir)
     preds_dir = out_dir / "preds"
@@ -99,10 +104,24 @@ def run_extract_on_gpus(
                   f"{_tail(logs / f'shard{k}.log')}", flush=True)
     print(f"✅ {_done(preds_dir, ids)}/{len(ids)} videos have predictions", flush=True)
 
+    path = None
     if n == 1:
         path = next((p for p in (out_dir / "network_timeseries.parquet",
                                  out_dir / "network_timeseries.csv") if p.exists()), None)
-        if path is None:
-            raise RuntimeError(f"Extraction produced no table; see {logs / 'shard0.log'}")
-        return path
-    return merge_shards(out_dir)
+    else:
+        try:
+            path = merge_shards(out_dir)
+        except FileNotFoundError:
+            pass
+    have = set(load_table(path)["video_id"].astype(str)) if path else set()
+    on_disk = {p.stem for p in preds_dir.glob("*.npz") if p.stem in ids}
+    if on_disk - have:
+        print(f"⚠️  {len(on_disk - have)} finished videos are missing from the shard tables "
+              "(a process died?): rebuilding the table from preds/", flush=True)
+        rebuild = rebuild_command or [sys.executable, "-m", "neuroengage.cli", "timeseries-from-preds"]
+        subprocess.run([*rebuild, "--manifest", str(manifest_path), "--out", str(out_dir)], check=True)
+        path = next(p for p in (out_dir / "network_timeseries.parquet",
+                                out_dir / "network_timeseries.csv") if p.exists())
+    if path is None:
+        raise RuntimeError(f"Extraction produced no table; see {logs}")
+    return path

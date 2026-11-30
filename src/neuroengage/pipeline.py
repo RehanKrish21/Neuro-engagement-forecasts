@@ -31,6 +31,8 @@ def run1_exploratory_ids() -> set[str]:
     path = Path(__file__).parent / "data" / "snapugc_run1_ids.txt"
     return {ln.strip() for ln in path.read_text().splitlines() if ln.strip() and not ln.startswith("#")}
 from .retention import dropoff_targets, video_targets
+from .sensitivity import report_lines as sensitivity_report
+from .sensitivity import run_sensitivity
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +223,10 @@ def run_score_training(
     exploratory_ids: set[str] | None = None,
     raw_features: pd.DataFrame | None = None,
     audio_features: pd.DataFrame | None = None,
+    sources: pd.DataFrame | None = None,
+    precision_info: pd.DataFrame | None = None,
+    n_perm: int = 200,
+    cv_repeats: int = 10,
 ) -> dict:
     """Video-level evaluation against per-video scores (no retention curves).
 
@@ -243,6 +249,12 @@ def run_score_training(
     adds an exploratory audio section: interpretable sound descriptors and
     AudioSet tags/embeddings (music, speech timing, beats), alone and combined
     with brain and video features.
+
+    Sensitivity checks for the primary comparison (:mod:`neuroengage.sensitivity`)
+    run with ``n_perm`` > 0: a residual-permutation p-value, ``cv_repeats``
+    other fold seeds, a flexible-duration baseline and, with ``sources``
+    (``video_id, source`` = official/mirror), checks for a video-source confound.
+    ``precision_info`` (``video_id, precision``) is summarised in run_info.json.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -275,7 +287,7 @@ def run_score_training(
         "avg(baseline,brain)": ("baseline", "brain"),
         "avg(baseline,brain_compact)": ("baseline", "brain_compact"),
     }
-    summaries, pooled, fitted = [], [], {}
+    summaries, pooled, fitted, sens = [], [], {}, []
     for target in targets:
         col = target
         if group_col and normalize_within_group:
@@ -295,6 +307,13 @@ def run_score_training(
                 logger.warning("Only %d videos outside the exploratory set; confirmatory test needs %d",
                                len(new_oof), MIN_CONFIRMATORY)
         res.oof_predictions.to_csv(out_dir / f"oof_{target}.csv", index=False)
+        if n_perm > 0:
+            confirm = None
+            if exploratory_ids and len(new_oof) >= MIN_CONFIRMATORY:
+                confirm = set(new_oof["video_id"].astype(str))
+            sens.append(run_sensitivity(video, col, target, baseline_cols, brain_cols, confirm,
+                                        n_splits=n_splits, seed=seed, group_col=group_col, n_perm=n_perm,
+                                        cv_repeats=cv_repeats, n_boot=n_boot, sources=sources))
         rows = video[video[col].notna()]
         fitted[target] = {
             "cols": sets["baseline+brain"],
@@ -334,6 +353,17 @@ def run_score_training(
         "primary_comparison": f"{PRIMARY_SET} vs baseline",
         "n_exploratory_excluded": int(len(set(video["video_id"]) & set(exploratory_ids or ()))),
     }
+    if precision_info is not None and len(precision_info):
+        used = precision_info[precision_info["video_id"].astype(str).isin(set(video["video_id"]))]
+        info["precision_counts"] = {str(k): int(v) for k, v in used["precision"].value_counts().items()}
+    if sources is not None and len(sources):
+        used = sources[sources["video_id"].astype(str).isin(set(video["video_id"]))]
+        info["source_counts"] = {str(k): int(v) for k, v in used["source"].value_counts().items()}
+    sens_section: list[str] = []
+    if sens:
+        sens_df = pd.concat(sens, ignore_index=True)
+        sens_df.to_csv(out_dir / "sensitivity.csv", index=False)
+        sens_section = sensitivity_report(sens_df, _fmt)
     (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
     def ci(lo, hi):
@@ -396,6 +426,7 @@ def run_score_training(
         _fmt(v),
         "",
     ]
+    parts += sens_section
     parts += raw_section
     parts += audio_section
     for target in targets:

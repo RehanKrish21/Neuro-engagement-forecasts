@@ -1,4 +1,4 @@
-"""Command line: ``neuroengage {demo,extract,audio-extract,merge-shards,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
+"""Command line: ``neuroengage {demo,extract,audio-extract,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
 
 from __future__ import annotations
 
@@ -127,6 +127,25 @@ def _audio(audio_dir: str, manifest: pd.DataFrame):
     return table
 
 
+def _sources(spec: str):
+    if not spec:
+        return None
+    from .snapugc import download_sources
+
+    logs = [pd.read_csv(p, dtype={"video_id": str}) for p in spec.split(",") if Path(p).exists()]
+    table = download_sources(*logs)
+    print(f"Download source known for {len(table)} videos: {table['source'].value_counts().to_dict()}")
+    return table
+
+
+def _precision(preds_dir: str, manifest: pd.DataFrame):
+    if not preds_dir:
+        return None
+    from .tribe_runner import prediction_info
+
+    return prediction_info(preds_dir, ids=set(manifest["video_id"].astype(str)))
+
+
 def _audio_extract(args) -> None:
     from .audio import AudioTagger, extract_audio_features
 
@@ -152,6 +171,9 @@ def _train_scores(args) -> None:
         exploratory_ids=_exploratory(args.exploratory_ids),
         raw_features=_raw(args.raw_from, manifest),
         audio_features=_audio(args.audio_from, manifest),
+        sources=_sources(args.sources),
+        precision_info=_precision(args.raw_from, manifest),
+        n_perm=args.n_perm, cv_repeats=args.cv_repeats,
     )
     print(f"Wrote {args.out}/report.md")
 
@@ -174,6 +196,15 @@ def _extract(args) -> None:
         manifest, args.out, overwrite=args.overwrite, table_name=table, deadline=deadline
     )
     print(f"Wrote {table} to {args.out}")
+
+
+def _timeseries_from_preds(args) -> None:
+    from .tribe_runner import save_table, timeseries_from_preds
+
+    ids = set(pd.read_csv(args.manifest, dtype={"video_id": str})["video_id"]) if args.manifest else None
+    long = timeseries_from_preds(Path(args.out) / "preds", ids=ids)
+    path = save_table(long, Path(args.out) / "network_timeseries")
+    print(f"Wrote {path} ({long['video_id'].nunique()} videos)")
 
 
 def _merge(args) -> None:
@@ -272,6 +303,11 @@ def main(argv: list[str] | None = None) -> None:
     ts_.add_argument("--seed", type=int, default=0)
     ts_.add_argument("--title", default="Results")
     ts_.add_argument("--n-boot", type=int, default=2000, help="Bootstrap resamples for 95%% CIs")
+    ts_.add_argument("--n-perm", type=int, default=200,
+                     help="Shuffles for the sensitivity permutation test (0 = skip sensitivity checks)")
+    ts_.add_argument("--cv-repeats", type=int, default=10, help="Extra fold seeds for the sensitivity check")
+    ts_.add_argument("--sources", default="",
+                     help="Comma-separated SnapUGC download logs (oldest first): official vs mirror checks")
     ts_.add_argument("--audio-from", default="",
                      help="audio features folder (from audio-extract): adds the audio comparison")
     ts_.add_argument("--raw-from", default="",
@@ -305,6 +341,12 @@ def main(argv: list[str] | None = None) -> None:
     au.add_argument("--device", default="auto")
     au.add_argument("--overwrite", action="store_true")
     au.set_defaults(func=_audio_extract)
+
+    tp = sub.add_parser("timeseries-from-preds",
+                        help="Rebuild network_timeseries from <out>/preds/*.npz (e.g. after a crashed shard)")
+    tp.add_argument("--out", default="work")
+    tp.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
+    tp.set_defaults(func=_timeseries_from_preds)
 
     mg = sub.add_parser("merge-shards", help="Combine sharded extract outputs")
     mg.add_argument("--out", default="work")

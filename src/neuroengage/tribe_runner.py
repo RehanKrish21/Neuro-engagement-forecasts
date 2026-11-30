@@ -36,6 +36,7 @@ class TribePrediction:
     times: np.ndarray
     duration: float | None = None  # stimulus length in seconds, if known
     raw: dict[str, np.ndarray] | None = None  # summaries of TRIBE's input features (see summarize_raw)
+    precision: str | None = None  # "fp32" / "fp16"; None for files saved before this was recorded
 
     def trimmed(self) -> "TribePrediction":
         """Drop rows that start at or after the end of the stimulus.
@@ -47,21 +48,42 @@ class TribePrediction:
         if self.duration is None:
             return self
         keep = self.times < self.duration - 1e-6
-        return TribePrediction(self.video_id, self.preds[keep], self.times[keep], self.duration, self.raw)
+        return TribePrediction(self.video_id, self.preds[keep], self.times[keep], self.duration, self.raw,
+                               self.precision)
 
     def save(self, path: str | Path) -> None:
+        """Write atomically: a process killed mid-write never leaves a truncated ``.npz``."""
+        path = Path(path)
         extra = {} if self.duration is None else {"duration": self.duration}
+        if self.precision:
+            extra["precision"] = self.precision
         extra.update({f"raw__{k}": v for k, v in (self.raw or {}).items()})
-        np.savez_compressed(path, video_id=self.video_id, preds=self.preds, times=self.times, **extra)
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            with open(tmp, "wb") as fh:
+                np.savez_compressed(fh, video_id=self.video_id, preds=self.preds, times=self.times, **extra)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path: str | Path, with_preds: bool = True) -> "TribePrediction":
         with np.load(path, allow_pickle=False) as data:
             duration = float(data["duration"]) if "duration" in data.files else None
             raw = {k[5:]: data[k] for k in data.files if k.startswith("raw__")} or None
+            precision = str(data["precision"]) if "precision" in data.files else None
             preds = data["preds"] if with_preds else np.zeros((0, 0), np.float32)
             times = data["times"] if with_preds else np.zeros(0)
-            return cls(str(data["video_id"]), preds, times, duration, raw).trimmed()
+            return cls(str(data["video_id"]), preds, times, duration, raw, precision).trimmed()
+
+
+def try_load(path: str | Path, with_preds: bool = True) -> TribePrediction | None:
+    """Load a prediction, or ``None`` (with a warning) if the file is unreadable."""
+    try:
+        return TribePrediction.load(path, with_preds=with_preds)
+    except Exception as exc:  # truncated/corrupt file (e.g. a process killed mid-write)
+        logger.warning("Unreadable prediction %s (%s): ignoring it", path, describe_exception(exc))
+        return None
 
 
 class TribeExtractor:
@@ -180,7 +202,9 @@ class TribeExtractor:
         t0 = times.min()
         duration = stimulus_duration(events, t0)
         raw = summarize_raw(captured, t0, duration) if captured else None
-        pred = TribePrediction(video_id, preds[order], times[order] - t0, duration, raw)
+        # e.g. "fp32+text_fp16": autocast precision, plus Llama loaded in float16 in low-memory mode
+        tag = precision + ("+text_fp16" if getattr(self, "low_memory", False) else "")
+        pred = TribePrediction(video_id, preds[order], times[order] - t0, duration, raw, tag)
         return pred.trimmed()
 
     def run(
@@ -213,8 +237,9 @@ class TribeExtractor:
             vid = str(row.video_id)
             cache = out_dir / "preds" / f"{vid}.npz"
             try:
-                if cache.exists() and not overwrite:
-                    pred = TribePrediction.load(cache)
+                pred = try_load(cache) if cache.exists() and not overwrite else None
+                if pred is not None:
+                    pass  # already done (an unreadable file is recomputed below)
                 elif deadline is not None and time.time() > deadline:
                     deferred += 1
                     continue
@@ -309,9 +334,9 @@ def raw_feature_table(preds_dir: str | Path, ids: set[str] | None = None) -> pd.
     for path in sorted(Path(preds_dir).glob("*.npz")):
         if ids is not None and path.stem not in ids:
             continue
-        raw = TribePrediction.load(path, with_preds=False).raw
-        if raw:
-            rows[path.stem] = raw
+        pred = try_load(path, with_preds=False)
+        if pred is not None and pred.raw:
+            rows[path.stem] = pred.raw
     if not rows:
         return pd.DataFrame(columns=["video_id"])
     dims: dict[str, int] = {}
@@ -413,6 +438,42 @@ def load_table(stem: str | Path) -> pd.DataFrame:
                 return pd.read_parquet(path)
             return pd.read_csv(path, dtype={"video_id": str})
     raise FileNotFoundError(f"No table at {stem} (.parquet or .csv)")
+
+
+def timeseries_from_preds(
+    preds_dir: str | Path,
+    ids: set[str] | None = None,
+    masks: dict[str, np.ndarray] | None = None,
+) -> pd.DataFrame:
+    """Network time series rebuilt straight from saved ``.npz`` predictions.
+
+    Used when a shard's table is missing (e.g. one GPU process died), so every
+    finished video is analysed, not only those in surviving shard tables.
+    """
+    if masks is None:
+        masks = build_network_masks(load_hcp_vertex_labels("fsaverage5"))
+    frames = []
+    for path in sorted(Path(preds_dir).glob("*.npz")):
+        if ids is not None and path.stem not in ids:
+            continue
+        pred = try_load(path)
+        if pred is not None and len(pred.times):
+            frames.append(to_long(pred, masks))
+    if not frames:
+        raise FileNotFoundError(f"No readable predictions in {preds_dir}")
+    return pd.concat(frames, ignore_index=True)
+
+
+def prediction_info(preds_dir: str | Path, ids: set[str] | None = None) -> pd.DataFrame:
+    """``video_id, precision`` per saved prediction (``unknown`` before v0.11)."""
+    rows = []
+    for path in sorted(Path(preds_dir).glob("*.npz")):
+        if ids is not None and path.stem not in ids:
+            continue
+        pred = try_load(path, with_preds=False)
+        if pred is not None:
+            rows.append({"video_id": path.stem, "precision": pred.precision or "unknown"})
+    return pd.DataFrame(rows, columns=["video_id", "precision"])
 
 
 def merge_shards(out_dir: str | Path, pattern: str = "network_timeseries_shard*") -> Path:

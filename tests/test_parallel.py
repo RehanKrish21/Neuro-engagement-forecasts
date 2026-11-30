@@ -32,6 +32,18 @@ FAKE = textwrap.dedent("""
 """)
 
 
+REBUILD = textwrap.dedent("""
+    import argparse, os
+    import numpy as np, pandas as pd
+    from neuroengage.tribe_runner import save_table, timeseries_from_preds
+    p = argparse.ArgumentParser(); p.add_argument("--manifest"); p.add_argument("--out")
+    a = p.parse_args()
+    ids = set(pd.read_csv(a.manifest, dtype={"video_id": str})["video_id"])
+    long = timeseries_from_preds(os.path.join(a.out, "preds"), ids, masks={"net": np.ones(4, bool)})
+    save_table(long, os.path.join(a.out, "network_timeseries"))
+""")
+
+
 @pytest.fixture
 def setup(tmp_path):
     script = tmp_path / "fake_extract.py"
@@ -60,6 +72,23 @@ def test_failed_shard_reported_and_rest_merged(setup, tmp_path, monkeypatch, cap
     printed = capsys.readouterr().out
     assert "shard 1 exited with code 3" in printed and "simulated CUDA error" in printed
     assert load_table(path)["video_id"].nunique() == 5
+
+
+def test_failed_shard_with_carried_over_preds_rebuilds_table(setup, tmp_path, monkeypatch):
+    from neuroengage.tribe_runner import TribePrediction
+
+    script, manifest, out = setup
+    rebuild = tmp_path / "rebuild.py"
+    rebuild.write_text(REBUILD)
+    (out / "preds").mkdir(parents=True)
+    for i in (1, 3):  # carried over from an earlier run, in the shard that will die
+        TribePrediction(f"{i:04d}", np.random.rand(5, 4).astype("float32"), np.arange(5.0), 5.0).save(
+            out / "preds" / f"{i:04d}.npz")
+    monkeypatch.setenv("FAIL_GPU", "1")
+    path = run_extract_on_gpus(manifest, out, [0, 1], tmp_path / "cache", poll_seconds=0.1,
+                               command=[sys.executable, str(script)],
+                               rebuild_command=[sys.executable, str(rebuild)])
+    assert load_table(path)["video_id"].nunique() == 7  # 5 from shard 0 + 2 carried over
 
 
 def test_single_gpu_returns_table(setup, tmp_path):

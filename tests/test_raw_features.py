@@ -102,14 +102,14 @@ def _synthetic_raw(manifest, ts, seed=0, dims=200):
 def test_raw_section_in_report(tmp_path):
     manifest, ts = make_score_dataset(seed=12, n_creators=8, videos_per_creator=10)
     raw = _synthetic_raw(manifest, ts)
-    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, raw_features=raw)
+    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, n_perm=0, raw_features=raw)
     m = pd.read_csv(tmp_path / "raw_comparison_metrics.csv")
     assert {"raw", "raw_video", "brain", "baseline", "avg(raw,brain)"} <= set(m["feature_set"])
     assert m.set_index("feature_set").loc["raw", "gain_vs_baseline"] == 0
     report = (tmp_path / "report.md").read_text()
     assert "Raw-feature baseline (exploratory" in report and (tmp_path / "raw_comparison.png").exists()
 
-    run_score_training(manifest, ts, ["ecr"], tmp_path / "few", hook_seconds=5, n_boot=50,
+    run_score_training(manifest, ts, ["ecr"], tmp_path / "few", hook_seconds=5, n_boot=50, n_perm=0,
                        raw_features=raw.head(10))
     assert "Skipped: only 10 videos" in (tmp_path / "few" / "report.md").read_text()
 
@@ -127,5 +127,5 @@ def test_cli_raw_from(tmp_path):
     manifest.to_csv(tmp_path / "m.csv", index=False)
     ts.to_csv(tmp_path / "ts.csv", index=False)
     main(["train-scores", "--manifest", str(tmp_path / "m.csv"), "--timeseries", str(tmp_path / "ts.csv"),
-          "--targets", "ecr", "--n-boot", "50", "--raw-from", str(preds), "--out", str(tmp_path / "run")])
+          "--targets", "ecr", "--n-boot", "50", "--n-perm", "5", "--cv-repeats", "2", "--raw-from", str(preds), "--out", str(tmp_path / "run")])
     assert (tmp_path / "run" / "raw_comparison_metrics.csv").exists()

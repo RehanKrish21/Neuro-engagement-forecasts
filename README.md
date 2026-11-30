@@ -22,6 +22,7 @@ Run 2 added 396 new SnapUGC videos (531 in total; dead Snapchat links were fille
 | **Primary: 50/50 average of metadata and brain models** | **0.22 [0.12, 0.31]** | 57.5% | **+0.13 [0.06, 0.19]** |
 
 - **Interim result: predicted brain responses add real predictive value beyond metadata.** On videos the hypothesis was never tuned on, the primary comparison's gain interval sits entirely above zero. The pre-registered *final* test is scheduled at ≥ 700 videos, so this is reported as interim, not final.
+- **Independent code review (2026-11-30).** Before run 3, the pipeline was reviewed by a separate agent with no access to this analysis's conclusions. It found no data leakage or ID-matching errors in the pre-registered path. It also flagged that the bootstrap interval ignores model-refitting variance. From run 3, the primary result is also reported with a permutation p-value, 10 other fold splits, a baseline that models duration non-linearly, and checks that a video's download source (Snapchat link vs mirror) doesn't explain the result. Details are in the [preregistration](docs/preregistration.md#deviations-and-additions).
 - **Brain features generalised and metadata didn't.** On run 1's videos, metadata still scores 0.36. On the new ones it scores 0.09. Run 1 could only use videos whose Snapchat links still worked, and that subset flattered metadata. Brain features score 0.22–0.25 in both groups.
 
 ### The harder question: does the "brain" step beat its own inputs? (exploratory)
@@ -116,7 +117,7 @@ flowchart LR
 git clone https://github.com/RehanKrish21/Neuro-engagement-forecasts.git
 cd Neuro-engagement-forecasts
 pip install -e ".[test]"
-pytest -q                                 # 53 tests
+pytest -q                                 # 62 tests
 neuroengage demo --out results/demo       # synthetic data with planted signal
 neuroengage demo --null --out results/null  # control: no signal → no gain
 neuroengage demo --snapugc --out results/snap  # per-video scores, SnapUGC-shaped
@@ -261,15 +262,16 @@ src/neuroengage/
   retention.py      retention curves → per-second hazard and video targets
   modeling.py       grouped CV, creator normalization, feature-set comparison
   pipeline.py       end-to-end train/evaluate → report.md + figure + models
+  sensitivity.py    permutation test, repeated CV, flexible-duration baseline, video-source checks
   snapugc.py        SnapUGC label loader + stratified subsampling → manifest
   audio.py          sound features: loudness/silence/onsets/beat + AudioSet tags & embedding (AST)
   parallel.py       one extraction worker per GPU, progress/ETA, merge
   synthetic.py      planted-signal and null synthetic data for demos/tests
-  cli.py            neuroengage {demo, extract, merge-shards, train, train-scores, snapugc-prepare, score}
+  cli.py            neuroengage {demo, extract, audio-extract, merge-shards, timeseries-from-preds, train, train-scores, snapugc-download, snapugc-prepare, score}
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
-tests/              53 tests, including signal-recovery and null-control checks
+tests/              62 tests, including signal-recovery and null-control checks
 ```
 
 ## References

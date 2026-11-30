@@ -42,6 +42,7 @@ TAGS = {  # feature name -> AudioSet class name
     "silence": "Silence",
 }
 PER_SECOND_TAGS = ("speech", "music")
+MIN_BEAT_SECONDS = 3.0
 
 
 def load_audio(path: str | Path, sr: int = SR, timeout: float = 180.0) -> np.ndarray:
@@ -72,12 +73,16 @@ def descriptors(wav: np.ndarray, sr: int = SR, hook: float = HOOK_SECONDS) -> di
     Loudness is in dBFS (0 = full scale). Onsets are peaks of spectral flux
     (sudden increases in sound energy: hits, cuts, syllables). Beat strength
     is the peak autocorrelation of the onset envelope at tempi of 60-200 BPM
-    (near 0 = no regular beat, near 1 = strong steady beat).
+    (near 0 = no regular beat, near 1 = strong steady beat); it needs at least
+    ``MIN_BEAT_SECONDS`` of audio, otherwise beat strength and tempo are 0.
+    A video without sound gets the values of silence (-90 dBFS, all silent).
     """
     keys = ["has_audio", "loud_first1s", "loud_hook", "loud_mean", "loud_hook_vs_rest",
             "loud_rise_first1s", "silence_frac_first2s", "onset_rate_hook", "onset_rate_mean",
             "beat_strength", "tempo_bpm", "centroid_hook_hz", "centroid_mean_hz"]
     out = dict.fromkeys(keys, 0.0)
+    # no sound = silence (not 0 dBFS, which would be full-scale loudness)
+    out.update({k: -90.0 for k in ("loud_first1s", "loud_hook", "loud_mean")}, silence_frac_first2s=1.0)
     if len(wav) == 0 or not np.isfinite(wav).all():
         return out
     frame, hop = 1024, 512
@@ -123,7 +128,7 @@ def descriptors(wav: np.ndarray, sr: int = SR, hook: float = HOOK_SECONDS) -> di
     env = np.convolve(flux, [0.1, 0.2, 0.4, 0.2, 0.1], mode="same")
     env = env - env.mean()
     ac = np.correlate(env, env, mode="full")[len(env) - 1:]
-    if ac[0] > 0:
+    if ac[0] > 0 and dur >= MIN_BEAT_SECONDS:  # a beat needs a few repetitions to be measurable
         ac = ac / ac[0]
         fps = sr / hop
         lo, hi = int(0.3 * fps), min(int(1.0 * fps), len(ac) - 2)
@@ -170,20 +175,23 @@ class AudioTagger:
         hook_chunk = wav[: int(hook * SR)]
         win = 10 * SR
         full = [wav[i:i + win] for i in range(0, max(len(wav), 1), win)][:6]
+        # a short last window is mostly padding: weight windows by how much audio they hold
+        weights = np.array([max(len(c), 1) for c in full], float)
+        weights /= weights.sum()
         chunks = [c if len(c) else np.zeros(SR // 10, np.float32) for c in per_sec + [hook_chunk] + full]
         probs, emb = self._run(chunks)
         p_sec, p_hook, p_full = probs[:n_sec], probs[n_sec], probs[n_sec + 1:]
         feats: dict[str, float] = {}
         for name, cid in self.tag_ids.items():
             feats[f"tag_{name}_hook"] = float(p_hook[cid])
-            feats[f"tag_{name}_mean"] = float(p_full[:, cid].mean())
+            feats[f"tag_{name}_mean"] = float(weights @ p_full[:, cid])
         for name in PER_SECOND_TAGS:
             for s in range(n_sec):
                 feats[f"tag_{name}_s{s}"] = float(p_sec[s, self.tag_ids[name]])
         speech = p_sec[:, self.tag_ids["speech"]]
         above = np.flatnonzero(speech > 0.5)
         feats["time_to_speech_s"] = float(above[0]) if len(above) else float(n_sec)
-        return feats, {"hook": emb[n_sec], "mean": emb[n_sec + 1:].mean(axis=0)}
+        return feats, {"hook": emb[n_sec], "mean": weights @ emb[n_sec + 1:]}
 
 
 def extract_audio_features(

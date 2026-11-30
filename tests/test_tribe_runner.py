@@ -120,3 +120,34 @@ def test_nonfinite_predictions_fail_and_deadline_defers(tmp_path):
     long = ext.run(manifest, tmp_path, deadline=0.0)          # past deadline: only cached "a"
     assert set(long["video_id"]) == {"a"}
     assert not (tmp_path / "failures.csv").exists()           # deferred is not a failure
+
+
+def test_truncated_prediction_is_ignored_and_recomputed(tmp_path):
+    from neuroengage.tribe_runner import prediction_info, raw_feature_table
+
+    preds = tmp_path / "preds"
+    preds.mkdir()
+    good = TribePrediction("good", np.ones((3, 4), np.float32), np.arange(3.0), 3.0,
+                           raw={"video__mean": np.ones(2, np.float32)}, precision="fp16")
+    good.save(preds / "good.npz")
+    good.save(preds / "cut.npz")
+    data = (preds / "cut.npz").read_bytes()
+    (preds / "cut.npz").write_bytes(data[: len(data) // 2])   # killed mid-write (pre-0.11 files)
+    assert not list(preds.glob(".*tmp"))                      # atomic save leaves no temp file
+
+    assert raw_feature_table(preds)["video_id"].tolist() == ["good"]   # no BadZipFile crash
+    info = prediction_info(preds)
+    assert info.set_index("video_id")["precision"].to_dict() == {"good": "fp16"}
+
+    ext = TribeExtractor.__new__(TribeExtractor)
+    ext._masks = {"a": np.ones(4, bool)}
+    calls = []
+
+    def fake_predict(vid, path):
+        calls.append(vid)
+        return TribePrediction(vid, np.zeros((3, 4), np.float32), np.arange(3.0), 3.0)
+
+    ext.predict = fake_predict
+    long = ext.run(pd.DataFrame({"video_id": ["good", "cut"], "path": ["x", "y"]}), tmp_path)
+    assert calls == ["cut"] and set(long["video_id"]) == {"good", "cut"}
+    assert TribePrediction.load(preds / "cut.npz").precision is None
