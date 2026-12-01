@@ -99,7 +99,7 @@ def read_features(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--bmd-emb", required=True)
-    ap.add_argument("--features", required=True)
+    ap.add_argument("--features", default="", help="omit to run only the readout (step 1)")
     ap.add_argument("--n-boot", type=int, default=2000)
     args = ap.parse_args()
 
@@ -107,9 +107,22 @@ def main() -> None:
     ann = load_annotations()
     by_mit = {Path(v["MiT_filename"]).stem: k for k, v in ann.items()}
     e = np.load(args.bmd_emb)
-    keys = [bmd_key(s, by_mit) for s in e["ids"]]
-    emb = {k: v for k, v in zip(keys, e["hook"]) if k}
-    print(f"BOLD Moments clips with embeddings: {len(emb)} of {len(e['ids'])}")
+    paths = [str(p) for p in e["paths"]]
+    # The stimulus download holds the clips as shown in the scanner (stimuli/train, stimuli/test),
+    # a re-encoded copy (mp4_h264) and localizer stimuli. Use the scanner versions; check the copy.
+    shown, copy = {}, {}
+    for path, stem, vec in zip(paths, e["ids"], e["hook"]):
+        key = bmd_key(str(stem), by_mit)
+        if key is None or "/localizer/" in path:
+            continue
+        (copy if "mp4_h264" in path else shown)[key] = vec
+    emb = shown or copy
+    both = sorted(set(shown) & set(copy))
+    if both:
+        sims = np.array([shown[k] @ copy[k] / np.linalg.norm(shown[k]) / np.linalg.norm(copy[k]) for k in both])
+        print(f"Scanner clips vs re-encoded copies: cosine median {np.median(sims):.4f}, min {sims.min():.4f} "
+              f"({len(both)} pairs)")
+    print(f"BOLD Moments clips used: {len(emb)} of {len(paths)} files")
     data = np.load(HERE / "data" / "bmd_roi_responses.npz")
     vid_tr = [v[3:] for v in data["train__videos"]]
     vid_te = [v[3:] for v in data["test__videos"]]
@@ -133,6 +146,11 @@ def main() -> None:
     readout = pd.DataFrame(rows)
     print("\n1. Image readout, 102 held-out BOLD Moments clips:")
     print(readout.round(3).to_string(index=False))
+
+    HERE.joinpath("results").mkdir(exist_ok=True)
+    readout.to_csv(HERE / "results" / "image_readout.csv", index=False)
+    if not args.features:
+        return
 
     # ---- 2. transfer to SnapUGC ---------------------------------------------------------
     manifest, E, dur = read_features(Path(args.features))
@@ -180,8 +198,6 @@ def main() -> None:
     print(pm[["feature_set", "spearman", "spearman_lo", "spearman_hi", "gain_vs_baseline", "gain_lo", "gain_hi"]]
           .round(3).to_string(index=False))
 
-    HERE.joinpath("results").mkdir(exist_ok=True)
-    readout.to_csv(HERE / "results" / "image_readout.csv", index=False)
     corr.to_csv(HERE / "results" / "snapugc_predicted_region_vs_ecr.csv", index=False)
     pm.to_csv(HERE / "results" / "snapugc_realbrain_added_to_baseline.csv", index=False)
     print(f"\nWrote results to {HERE / 'results'}")
