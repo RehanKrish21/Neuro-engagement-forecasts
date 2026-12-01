@@ -305,9 +305,15 @@ def embed_clips(
     ``hook`` = (n, d) embeddings, ``n_frames``). Only embeddings are saved, never frames.
     """
     root = Path(videos_dir)
-    paths = sorted(p for p in root.rglob("*") if p.suffix.lower() in VIDEO_SUFFIXES and not p.name.startswith("."))
+    found: list[Path] = []
+    for dirpath, _, filenames in os.walk(root, followlinks=True):   # Kaggle mounts inputs as symlinks
+        found += [Path(dirpath) / f for f in filenames if not f.startswith(".")]
+    paths = sorted(p for p in found if p.suffix.lower() in VIDEO_SUFFIXES)
     if not paths:
-        raise FileNotFoundError(f"No video files under {root}")
+        kinds = pd.Series([p.suffix.lower() or "(none)" for p in found]).value_counts().head(8).to_dict()
+        hint = (" The clips look packed in an archive: unzip/untar it first and point --videos at the result."
+                if any(k in kinds for k in (".zip", ".tar", ".gz", ".tgz")) else "")
+        raise FileNotFoundError(f"No video files under {root}. Found {len(found)} files by type: {kinds}.{hint}")
     ids, rels, embs, counts = [], [], [], []
     t0 = time.time()
     frames_of = lambda p: video_frames(p, max_seconds=hook_seconds)  # noqa: E731

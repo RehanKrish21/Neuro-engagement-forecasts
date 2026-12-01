@@ -151,3 +151,22 @@ def test_embed_clips_matches_hook_embedding(tmp_path):
     assert d["hook"].shape == (2, 8) and d["paths"].tolist() == ["0001.mp4", "sub/0002.mp4"]
     expected = rec.embed_images(video_frames(tmp_path / "clips" / "0001.mp4")[:3]).mean(axis=0)
     assert np.allclose(d["hook"][0], expected, atol=1e-6)        # same recipe as SnapUGC's image_hook
+
+
+@needs_ffmpeg
+def test_embed_clips_follows_symlinked_folders_and_explains_misses(tmp_path):
+    import os
+    from neuroengage.recognition import embed_clips
+
+    real = tmp_path / "real"
+    real.mkdir()
+    _video(real / "0001.mp4", "red")
+    (tmp_path / "input").mkdir()
+    os.symlink(real, tmp_path / "input" / "linked")            # like /kaggle/input/<dataset>
+    table = embed_clips(tmp_path / "input", FakeRecognizer(), tmp_path / "e.npz", hook_seconds=2, workers=1)
+    assert table["id"].tolist() == ["0001"]
+
+    (tmp_path / "packed").mkdir()
+    (tmp_path / "packed" / "stimuli.zip").write_bytes(b"PK")
+    with pytest.raises(FileNotFoundError, match=r"\.zip.*unzip"):
+        embed_clips(tmp_path / "packed", FakeRecognizer(), tmp_path / "f.npz")
