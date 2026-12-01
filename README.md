@@ -84,6 +84,22 @@ TRIBE's language input only covers *spoken* words, and its video model (V-JEPA 2
 
 **The pre-registered result with 1,340 videos** (descriptive; the test itself closed at run 3): gain +0.10 [0.07, 0.14], permutation p = 0.005, 10/10 fold splits. On run 4's 359 new videos alone the gain is +0.05 [−0.01, 0.11]: positive, but not conclusive by itself. Per batch of new videos the gain was +0.16, +0.09 and +0.05 ([by batch](docs/results/run4_by_batch.csv)). That spread mostly tracks how well metadata happened to do in each batch (0.10, 0.26, 0.24); brain features stayed at 0.26–0.32. The pooled estimate is the one to quote. The brain features' edge over metadata is real but modest.
 
+### Real brain data: reward responses to short clips (in progress)
+
+TRIBE only predicts the cortex, but the classic neuroforecasting signal for video engagement comes from the **nucleus accumbens**, a deep reward region. Using public fMRI from the [BOLD Moments Dataset](https://doi.org/10.18112/openneuro.ds005165.v1.0.4) (10 people, 1,102 three-second clips, CC0), I measured *real* responses in reward, salience and valuation regions ([analysis](analysis/bold_moments/)):
+
+| Region (real fMRI) | Reliability of the 10-person response | Predicted from the clip's content (held-out r) |
+|---|---|---|
+| Nucleus accumbens (reward) | 0.33 | **0.32** (ceiling 0.58) |
+| Anterior insula | 0.44 | 0.43 (ceiling 0.66) |
+| Amygdala | 0.67 | 0.44 (ceiling 0.82) |
+| Medial prefrontal cortex | 0.29 | 0.18 (ceiling 0.54) |
+| Visual cortex (control) | 0.59 | 0.38 (ceiling 0.77) |
+
+- **The group's reward-region response to a 3-second clip is real and partly predictable from what the clip shows.** That's a signal TRIBE can't provide.
+- **But it mostly overlaps with the anterior insula** (r = 0.47): a shared "salience" response rather than a distinct reward signal. Tong et al.'s "reward up, insula down" contrast isn't reliable in this dataset (0.10).
+- **Next:** train the readouts on the clips' images and apply them to the Snapchat videos' openings, to test whether predicted real-brain salience or reward forecasts the hook.
+
 ### Earlier runs
 
 <details>
@@ -149,7 +165,7 @@ What this does and doesn't show:
 - **Which scene labels matter?** Faces, text-heavy frames, food…: an interpretable "what hooks people" table from run 4's saved features (no GPU needed).
 - **A second dataset** (e.g. SMP-Video), to see whether brain, video, CLIP and sound features generalise beyond Snapchat.
 - **Per-second hook features:** which second of the opening does the work?
-- **Subcortical readout:** TRIBE's released weights cover cortex only; reward signals (ventral striatum) are subcortical.
+- **Real-brain readout (in progress):** apply reward and salience readouts learned from real fMRI (above) to the Snapchat videos.
 
 Every run's held-out predictions are in [docs/results/](docs/results/) for anyone to re-check.
 
@@ -337,7 +353,8 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Run 4: 1,340 videos, recognition features (CLIP, OCR, titles) + speech-only language check
 - [ ] Run on a real channel's back catalogue with YouTube Analytics retention curves
 - [x] Raw-feature baseline: TRIBE's own V-JEPA 2 / Wav2Vec-BERT / Llama 3.2 inputs, recorded during extraction (v0.8.0)
-- [ ] Train a subcortical (ventral striatum) readout with `tribev2.grids.run_subcortical`
+- [x] Real fMRI reward/salience responses to short clips (BOLD Moments): reliability + content readout
+- [ ] Apply the real-brain readouts to SnapUGC and test against ECR
 - [ ] Multi-task fine-tune: engagement head on TRIBE's latent space, keeping the brain-prediction loss as a regularizer
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 

@@ -1,0 +1,6 @@
+region,reliability_train (3 views),reliability_test (10 views),caption_readout_r,permutation_p,ceiling
+v1,0.4162,0.5901,0.3774,0.0006,0.7682
+amygdala,0.3135,0.6676,0.4411,0.0002,0.8171
+ains,0.2084,0.4371,0.4325,0.0002,0.6612
+nacc,0.0317,0.3307,0.3227,0.0004,0.5751
+mpfc,0.0681,0.2938,0.1776,0.0358,0.542

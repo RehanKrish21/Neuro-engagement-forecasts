@@ -8,3 +8,5 @@ work/
 !docs/
 *.npz
 .ipynb_checkpoints/
+/analysis/bold_moments/work/
+!/analysis/bold_moments/data/*.npz

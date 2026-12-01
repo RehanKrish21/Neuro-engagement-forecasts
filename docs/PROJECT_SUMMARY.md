@@ -100,6 +100,13 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 
 *Caveats: these are AI models, not measurements of how the brain sees. The 16 descriptions were my choice, and a longer list could do better. The best combination (0.56) was found after seeing the results.*
 
+### Real brain data (in progress)
+
+TRIBE only predicts the cortex, but the reward signal that forecast YouTube engagement in Tong et al. (2020) comes from the **nucleus accumbens**, deep in the brain. I used public fMRI of 10 people watching 1,102 three-second clips (the BOLD Moments Dataset) to measure *real* responses in reward, salience and valuation regions:
+- **The group's reward-region response is reliable, and partly predictable from what a clip shows** (r = 0.32 on held-out clips, about half the maximum possible).
+- **It mostly overlaps with the anterior insula,** a shared "this matters" salience response. The "reward up, insula down" contrast from the original study isn't reliable at this scale.
+- **Next:** apply these real-brain readouts to the Snapchat videos' openings and test them against the hook.
+
 ## What I built
 
 - **A Python package and command-line tool (`neuroengage`)** that:
@@ -149,7 +156,7 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 - **A second dataset** (SMP-Video, a different platform with creator IDs), to test generalisation.
 - **Second-by-second hook analysis:** which moment of the opening matters?
 - **Which scene labels matter:** turn run 4's CLIP scene probabilities into an interpretable "what hooks people" table.
-- **A deeper-brain reward readout** (TRIBE's released model covers only the cortex).
+- **Real-brain readouts on Snapchat videos:** test whether predicted real reward or salience responses forecast the hook.
 
 ## Suggested page layout
 
