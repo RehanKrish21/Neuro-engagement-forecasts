@@ -71,6 +71,23 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 - **The brain layer keeps most of the signal in far fewer numbers.** It compresses ~22,000 opaque numbers into 98 named, brain-network features that a person can reason about.
 - **Hints from the networks** (small effects): a *lower* predicted valuation (mPFC) response during the hook, and more variable attention-network activity, go with better retention.
 
+### Run 4: does putting content into words help? (exploratory, 1,340 videos)
+
+| Predictor | Spearman ρ |
+|---|---|
+| Spoken words (Llama 3.2 on the transcript) | 0.16 |
+| Title meaning | 0.18 |
+| On-screen text (OCR) | 0.21–0.23 |
+| Metadata baseline | 0.21 |
+| Brain features | 0.29 |
+| 33 CLIP scene labels ("a close-up of a face", "food"…) | 0.34 |
+| CLIP image embedding (a vision model trained with captions) | 0.51 |
+| **V-JEPA 2 + CLIP + AudioSet sound model, averaged** | **0.56** (70% of pairs right) |
+
+- **Words themselves don't predict the hook,** even on videos with speech.
+- **Recognising *what is shown* in language-aligned terms does.** CLIP beats a video model trained without words.
+- **33 named scene labels beat the 98 brain features.**
+
 ## What I built
 
 - **A Python package and command-line tool (`neuroengage`)** that:
@@ -119,7 +136,7 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 
 - **A second dataset** (SMP-Video, a different platform with creator IDs), to test generalisation.
 - **Second-by-second hook analysis:** which moment of the opening matters?
-- **Recognition features (run 4, in progress):** what is *shown* and *written on screen*, put into words: CLIP scene labels, OCR of on-screen text, title meaning, plus a test of spoken-language features on videos that contain speech.
+- **Which scene labels matter:** turn run 4's CLIP scene probabilities into an interpretable "what hooks people" table.
 - **A deeper-brain reward readout** (TRIBE's released model covers only the cortex).
 
 ## Suggested page layout

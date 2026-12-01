@@ -1,0 +1,28 @@
+{
+  "n_videos": 1340,
+  "targets": [
+    "ecr"
+  ],
+  "baseline_cols": [
+    "duration_s",
+    "title_n_words",
+    "has_description"
+  ],
+  "group_col": null,
+  "hook_seconds": 5.0,
+  "n_brain_features": 98,
+  "n_brain_compact_features": 28,
+  "primary_comparison": "avg(baseline,brain) vs baseline",
+  "n_exploratory_excluded": 135,
+  "precision_counts": {
+    "fp16+text_fp16": 809,
+    "unknown": 531
+  },
+  "source_counts": {
+    "mirror": 834,
+    "official": 506
+  },
+  "n_videos_with_raw": 1205,
+  "n_videos_with_audio": 1331,
+  "n_videos_with_recognition": 1340
+}

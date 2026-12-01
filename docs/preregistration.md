@@ -73,3 +73,13 @@ The outcome, primary comparison, feature definitions, baseline columns, CV schem
   Precision: run 3's in-notebook check selected fp16 (`fp16+text_fp16`, 450 videos); runs 1–2 are `unknown` (531 videos). Brain-feature performance is the same in both groups (ρ 0.29 vs 0.29).
 
   Exploratory: brain features do not beat TRIBE's raw inputs (raw 0.43, raw video 0.47; brain − raw = −0.10 [−0.16, −0.04]). The best predictor is raw video plus an AudioSet sound embedding (0.52). Files: `docs/results/run3_*`.
+- **2026-12-02, run 4 (1,340 videos; 1,205 confirmatory; exploratory/descriptive).** Primary comparison, descriptive update: gain +0.103 [0.07, 0.14], permutation p = 0.005, 10/10 fold seeds positive, flexible-duration baseline +0.111 [0.07, 0.15]. Within official/mirror files: +0.114 / +0.099. Brain features predict the source slightly (AUC 0.59; metadata 0.62). On run 4's 359 new videos alone: +0.053 [−0.01, 0.11]. Per batch of new videos (runs 2, 3, 4): gain +0.16, +0.09, +0.05; metadata Spearman 0.10, 0.26, 0.24; brain 0.32, 0.31, 0.26 (`docs/results/run4_by_batch.csv`). Precision: `fp16+text_fp16` for runs 3–4 (809 videos), `unknown` for runs 1–2 (531).
+
+  Exploratory recognition features (1,205 videos):
+  - CLIP image embedding 0.51, V-JEPA 2 0.46, their rank average 0.53;
+  - CLIP scene labels 0.34 (brain 0.29);
+  - on-screen text 0.21–0.23, title meaning 0.18, spoken words 0.16 (metadata 0.21).
+
+  Speech-only (842 videos): Llama text features 0.23 and language-network features 0.20, vs metadata 0.22, brain 0.34 and raw video 0.45.
+
+  Post hoc (not planned): rank average of V-JEPA 2, CLIP and AST 0.56 [0.52, 0.60]; adding brain doesn't improve it. Files: `docs/results/run4_*`.

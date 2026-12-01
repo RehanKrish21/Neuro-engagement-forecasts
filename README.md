@@ -60,6 +60,30 @@ TRIBE builds its brain predictions from three AI models' features. Those raw fea
 - **What the brain step buys is compression and interpretability.** It turns ~22,000 opaque numbers into 98 named, brain-network-level features (or 28) that keep most of the signal. That is why it's the pre-registered test: a claim about the *brain*, not about AI embeddings.
 - **Which networks?** Coefficients are small and spread out, so read them as hints. The strongest are valuation (mPFC: a *lower* predicted response in the hook goes with better retention) and attention networks (more dorsal-attention variability, a stronger ventral-attention response). See [run3_report.md](docs/results/run3_report.md#largest-standardized-coefficients-ecr-baselinebrain-ridge).
 
+### Run 4 (exploratory): content put into words — 1,340 videos
+
+TRIBE's language input only covers *spoken* words, and its video model (V-JEPA 2) learned from video alone, with no words. Run 4 tested whether describing a video's content *in words* predicts the hook better ([full report](docs/results/run4_report.md)):
+
+![Recognition features](docs/results/run4_recognition_comparison.png)
+
+| On 1,205 videos | Spearman ρ [95% CI] | Picks the better of two |
+|---|---|---|
+| Metadata baseline | 0.21 [0.15, 0.26] | 57% |
+| Title meaning (CLIP text embedding of the title) | 0.18 [0.12, 0.23] | 56% |
+| On-screen text (OCR: how much, how early, what it says) | 0.21–0.23 | 57–58% |
+| Spoken words (Llama 3.2 on the transcript) | 0.16 [0.10, 0.22] | 55% |
+| Brain features (98) | 0.29 [0.24, 0.35] | 60% |
+| **Scene labels** (CLIP: "a close-up of a face", "food"… 33 numbers) | **0.34 [0.29, 0.39]** | **62%** |
+| Raw video (V-JEPA 2) | 0.46 [0.41, 0.50] | 66% |
+| **CLIP image embedding** (a vision model trained with captions) | **0.51 [0.46, 0.55]** | **68%** |
+| 50/50 average of V-JEPA 2 and CLIP | **0.53 [0.49, 0.57]** | **69%** |
+
+- **Words themselves don't predict the hook.** That holds for spoken words, on-screen text and titles. Even on the 842 videos that contain speech, spoken-language features (0.23) and the predicted language network (0.20) score no better than metadata (0.22) ([speech-only table](docs/results/run4_speech_only_metrics.csv)).
+- **Recognising *what is shown*, in the vocabulary of language, does.** CLIP learned to see by matching images to their captions. It beats V-JEPA 2, which learned from video alone (0.51 vs 0.46), and the two add up (0.53). Just 33 plain-language scene probabilities (0.34) beat the 98 brain features (0.29), and combining them gives 0.41.
+- **Best predictor so far** (post hoc, [table](docs/results/run4_posthoc_combinations.csv)): averaging the V-JEPA 2, CLIP and AudioSet sound models gives **ρ = 0.56 [0.52, 0.60], 70% of pairs right**. Adding brain features on top doesn't help.
+
+**The pre-registered result with 1,340 videos** (descriptive; the test itself closed at run 3): gain +0.10 [0.07, 0.14], permutation p = 0.005, 10/10 fold splits. On run 4's 359 new videos alone the gain is +0.05 [−0.01, 0.11]: positive, but not conclusive by itself. Per batch of new videos the gain was +0.16, +0.09 and +0.05 ([by batch](docs/results/run4_by_batch.csv)). That spread mostly tracks how well metadata happened to do in each batch (0.10, 0.26, 0.24); brain features stayed at 0.26–0.32. The pooled estimate is the one to quote. The brain features' edge over metadata is real but modest.
+
 ### Earlier runs
 
 <details>
@@ -122,12 +146,8 @@ What this does and doesn't show:
 </details>
 
 ### Next
-- **Run 4 (exploratory, up to 1,500 videos): content put into words.** TRIBE's language input only covers *spoken* words, and its video model has no words at all. Run 4 adds:
-  - on-screen text read by OCR (how much, how early, what it says);
-  - CLIP scene labels ("a close-up of a face", "food", "text-heavy"…);
-  - the title's meaning;
-  - a check of spoken-language features on videos that actually contain speech.
-- **A second dataset** (e.g. SMP-Video), to see whether brain + video + sound features generalise beyond Snapchat.
+- **Which scene labels matter?** Faces, text-heavy frames, food…: an interpretable "what hooks people" table from run 4's saved features (no GPU needed).
+- **A second dataset** (e.g. SMP-Video), to see whether brain, video, CLIP and sound features generalise beyond Snapchat.
 - **Per-second hook features:** which second of the opening does the work?
 - **Subcortical readout:** TRIBE's released weights cover cortex only; reward signals (ventral striatum) are subcortical.
 
@@ -314,6 +334,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Run TRIBE v2 on a SnapUGC subset and publish the real comparison (run 1, 135 videos)
 - [x] Run 2: 531 videos, interim pre-registered test + raw-feature comparison
 - [x] Run 3: 981 videos, final pre-registered test (supported) + sensitivity checks + audio features
+- [x] Run 4: 1,340 videos, recognition features (CLIP, OCR, titles) + speech-only language check
 - [ ] Run on a real channel's back catalogue with YouTube Analytics retention curves
 - [x] Raw-feature baseline: TRIBE's own V-JEPA 2 / Wav2Vec-BERT / Llama 3.2 inputs, recorded during extraction (v0.8.0)
 - [ ] Train a subcortical (ventral striatum) readout with `tribev2.grids.run_subcortical`
