@@ -1,0 +1,11 @@
+check,target,subset,value,lo,hi,p_value,n,note
+permutation test: primary gain,ecr,846 videos (confirmatory),0.11400660837081361,,,0.004975124378109453,846,"200 shuffles; null mean -0.065, null 95th pct -0.026"
+repeated CV: primary gain,ecr,846 videos (confirmatory),0.1203901586411292,0.11032398927231521,0.1305733736634391,,846,10 fold seeds (lo/hi = min/max); positive in 10/10
+"flexible-duration baseline: gain of avg(baseline_flex,brain)",ecr,846 videos (confirmatory),0.12182237694499806,0.07980859554010251,0.16434408143135779,,846,baseline_flex Spearman 0.163; duration spline + log duration added to the baseline
+mean target: official files,ecr,all videos,0.466587828137427,,,,385,
+mean target: mirror files,ecr,all videos,0.5092465651791964,,,,596,
+target differs by source (Mann-Whitney),ecr,all videos,0.04265873704176942,,,0.02486838174942809,981,value = mirror mean - official mean
+primary gain within official files,ecr,"846 videos (confirmatory), official only",0.1271405716293096,0.049856608246236035,0.2029279891309755,,250,
+primary gain within mirror files,ecr,"846 videos (confirmatory), mirror only",0.11212322291347832,0.06418540938437464,0.16217533335378503,,596,
+brain features predict source (AUC),ecr,all videos,0.5468316917981347,,,,981,0.5 = can't tell official from mirror files
+baseline features predict source (AUC),ecr,all videos,0.6270744356314826,,,,981,0.5 = can't tell official from mirror files

@@ -6,9 +6,66 @@ This project uses [TRIBE v2](https://github.com/facebookresearch/tribev2), Meta 
 
 The idea comes from *neuroforecasting*: brain activity measured in a small group of people can predict how a much larger population behaves. Tong et al. (2020, *PNAS*) found that reward-related (nucleus accumbens) and aversion-related (anterior insula) responses to YouTube videos forecast their real view counts and watch time better than people's own ratings did. Running that kind of study takes an fMRI scanner. TRIBE v2 makes it possible to approximate the brain-response step *in silico*, for any video, at no scanning cost. This repo provides the pipeline to check whether that approximation is actually useful.
 
-## Results so far
+## Results
 
-### Run 2 (interim, pre-registered): 531 videos
+### Final pre-registered test (run 3): 981 videos — **supported**
+
+Three free Kaggle runs put TRIBE v2 on **981 SnapUGC videos**. The outcome is **ECR**, the share of viewers who keep watching past 5 seconds. The [pre-registered](docs/preregistration.md) test is scored only on the **846 videos that weren't used to form the hypothesis** (everything after run 1). Every number is a held-out prediction (5-fold cross-validation) with a 95% bootstrap CI. Full report: [docs/results/run3_report.md](docs/results/run3_report.md).
+
+![Run 3 results](docs/results/run3_snapugc_ecr.png)
+
+| On the 846 confirmatory videos | Spearman ρ [95% CI] | Picks the better of two | Gain over metadata [95% CI] |
+|---|---|---|---|
+| Metadata baseline (length, title, description) | 0.18 [0.12, 0.25] | 56% | — |
+| Brain features only (98 TRIBE network features) | 0.29 [0.23, 0.36] | 60% | +0.11 [0.03, 0.19] |
+| Compact brain set (28 features: average + first 5 s) | 0.31 [0.25, 0.38] | 61% | +0.13 [0.05, 0.21] |
+| Metadata + compact brain, one ridge model | 0.35 [0.29, 0.41] | 62% | +0.17 [0.10, 0.23] |
+| **Primary: 50/50 average of metadata and brain models** | **0.29 [0.23, 0.36]** | **60%** | **+0.11 [0.07, 0.16]** |
+
+**Verdict: supported.** The pre-registered rule says the result is supported if the gain's 95% CI lies entirely above 0, and it does. Predicted brain responses add predictive value about a video's hook beyond its metadata, on videos the hypothesis was never tuned on.
+
+**It survives every stress test** added after an [independent code review](docs/preregistration.md#deviations-and-additions) ([full table](docs/results/run3_sensitivity.csv)):
+
+| Check | Result |
+|---|---|
+| Permutation test (brain features shuffled 200×, beyond what metadata explains) | gain +0.114, **p = 0.005** (no shuffle came close: null 95th percentile −0.03) |
+| 10 other cross-validation splits | gain +0.11 to +0.13, positive in **10/10** |
+| Metadata baseline that models duration non-linearly | gain **+0.12 [0.08, 0.16]**: not a duration artefact |
+| Videos from Snapchat's own links only / from the mirror only | **+0.13 [0.05, 0.20]** / **+0.11 [0.06, 0.16]**: not a download-source artefact |
+| Can brain features tell mirror files from official ones? | barely (AUC 0.55; metadata: 0.63) |
+| **Run 3's 450 videos alone** (never in any earlier look) | **+0.08 [0.02, 0.14]** |
+
+- **Brain features are the stable part.** Across the three batches of videos, brain features score ρ = 0.25, 0.29 and 0.29. Metadata swings from 0.40 to 0.09 to 0.26, depending on which links happened to work. On run 3's fresh videos, metadata was stronger, so the gain is smaller there. It is still above zero ([by batch](docs/results/run3_by_batch.csv)).
+- **Small but real.** Ordering two random videos correctly 60% of the time instead of 56% won't pick viral hits. As one signal among several, though, it holds up consistently.
+
+### The harder question: is the "brain" step better than its own inputs? (exploratory)
+
+TRIBE builds its brain predictions from three AI models' features. Those raw features were recorded for 846 videos (runs 2–3) and used directly as competitors, along with dedicated audio features added for run 3:
+
+![Brain vs raw inputs](docs/results/run3_raw_comparison.png)
+
+| On 840–846 videos | Spearman ρ [95% CI] |
+|---|---|
+| Metadata baseline | 0.18 [0.11, 0.25] |
+| Brain features (98 numbers) | 0.33 [0.26, 0.39] |
+| Raw audio features only (Wav2Vec-BERT, 4k numbers) | 0.36 [0.29, 0.42] |
+| AudioSet sound model (AST embedding + tags, 1.5k numbers) | 0.39 [0.33, 0.45] |
+| All raw TRIBE inputs (≈22k numbers) | 0.43 [0.37, 0.49] |
+| **Raw video features (V-JEPA 2, 5.6k numbers)** | **0.47 [0.42, 0.53]** |
+| **Raw video + AudioSet sound model** | **0.52 [0.46, 0.57]**, 68% of pairs right |
+| Hand-crafted sound features (loudness, beats, silence, tags) | 0.22 [0.15, 0.28] |
+
+- **No: TRIBE's predicted brain activity doesn't beat the AI features it's computed from.** It trails them by 0.10 [0.04, 0.16], and averaging brain with raw adds nothing (+0.00 [−0.03, 0.04]). The best predictor of the 5-second hook is **what the video looks like** (V-JEPA 2), plus **what it sounds like** (AST).
+- **Sound matters, and a sound model catches it best.** A general-audio model (AST) predicts the hook better than TRIBE's speech model, and adds to video: 0.47 → 0.52. Hand-picked sound measures (loudness, beat, silence) carry little.
+- **What the brain step buys is compression and interpretability.** It turns ~22,000 opaque numbers into 98 named, brain-network-level features (or 28) that keep most of the signal. That is why it's the pre-registered test: a claim about the *brain*, not about AI embeddings.
+- **Which networks?** Coefficients are small and spread out, so read them as hints. The strongest are valuation (mPFC: a *lower* predicted response in the hook goes with better retention) and attention networks (more dorsal-attention variability, a stronger ventral-attention response). See [run3_report.md](docs/results/run3_report.md#largest-standardized-coefficients-ecr-baselinebrain-ridge).
+
+### Earlier runs
+
+<details>
+<summary>Run 2 (interim, 531 videos) and run 1 (exploratory, 135 videos)</summary>
+
+#### Run 2 (interim): 531 videos
 
 Run 2 added 396 new SnapUGC videos (531 in total; dead Snapchat links were filled from a Hugging Face copy of the same videos). The [pre-registered](docs/preregistration.md) test uses only the **396 videos that weren't in run 1**, since run 1 is where the hypothesis came from. Outcome: **ECR**, the share of viewers who stay past 5 s. Held-out predictions, 95% bootstrap CIs. Full report: [docs/results/run2_report.md](docs/results/run2_report.md).
 
@@ -22,10 +79,10 @@ Run 2 added 396 new SnapUGC videos (531 in total; dead Snapchat links were fille
 | **Primary: 50/50 average of metadata and brain models** | **0.22 [0.12, 0.31]** | 57.5% | **+0.13 [0.06, 0.19]** |
 
 - **Interim result: predicted brain responses add real predictive value beyond metadata.** On videos the hypothesis was never tuned on, the primary comparison's gain interval sits entirely above zero. The pre-registered *final* test is scheduled at ≥ 700 videos, so this is reported as interim, not final.
-- **Independent code review (2026-11-30).** Before run 3, the pipeline was reviewed by a separate agent with no access to this analysis's conclusions. It found no data leakage or ID-matching errors in the pre-registered path. It also flagged that the bootstrap interval ignores model-refitting variance. From run 3, the primary result is also reported with a permutation p-value, 10 other fold splits, a baseline that models duration non-linearly, and checks that a video's download source (Snapchat link vs mirror) doesn't explain the result. Details are in the [preregistration](docs/preregistration.md#deviations-and-additions).
 - **Brain features generalised and metadata didn't.** On run 1's videos, metadata still scores 0.36. On the new ones it scores 0.09. Run 1 could only use videos whose Snapchat links still worked, and that subset flattered metadata. Brain features score 0.22–0.25 in both groups.
 
-### The harder question: does the "brain" step beat its own inputs? (exploratory)
+
+#### Run 2: brain vs raw inputs
 
 TRIBE builds its brain predictions from three AI models' features. Those raw features were recorded during run 2 (396 videos) and used directly as a competing predictor:
 
@@ -44,7 +101,7 @@ TRIBE builds its brain predictions from three AI models' features. Those raw fea
 - **What the brain step does buy is compression and interpretability.** It turns ~22,000 opaque numbers into 98 (or 28) named, brain-network-level features that keep most of the predictive signal. Its predictions only partly overlap with the raw model's (ρ = 0.41 between them).
 - This was added before run 2 as an exploratory analysis (logged in the preregistration), not part of the primary test.
 
-### Run 1 (exploratory): 135 real Snapchat videos
+#### Run 1 (exploratory): 135 real Snapchat videos
 
 TRIBE v2 was run on 135 videos from [SnapUGC](https://github.com/dasongli1/SnapUGC_Engagement) on free Kaggle T4 GPUs. The outcome is **ECR**, the share of viewers who keep watching past 5 seconds (a "hook" score). Every number below is computed on videos the model did not see during training (5-fold cross-validation); intervals are 95% bootstrap CIs over videos.
 
@@ -62,8 +119,14 @@ What this does and doesn't show:
 - **It is on par with simple metadata, not better.** The brain-minus-baseline difference is −0.06 [−0.24, +0.13]. With 135 videos this sample can't separate them.
 - **It may be complementary.** Brain and baseline predictions correlate only 0.36, and brain predictions still track ECR after accounting for the baseline (partial ρ = 0.19). A single combined model with 101 features couldn't exploit this on ~108 training videos per fold. A simple 50/50 average scored higher (gain +0.03 [−0.07, +0.14]), but it was picked after seeing the data, so it's a hypothesis, not a finding.
 
+</details>
+
 ### Next
-One more run takes the sample past the pre-registered 700 videos for the final test. It also adds **audio features built for music and sound** (TRIBE hears videos through a speech model): loudness and silence in the opening, beats and tempo, and AudioSet-trained tags for speech, music, singing and laughter, second by second. These go into an exploratory comparison against brain and video features. Then: which brain networks carry the signal, and whether the raw video features plus brain features hold up on a second dataset (SMP-Video). Every run's held-out predictions are in [docs/results/](docs/results/) for anyone to re-check.
+- **A second dataset** (e.g. SMP-Video), to see whether brain + video + sound features generalise beyond Snapchat.
+- **Per-second hook features:** which second of the opening does the work?
+- **Subcortical readout:** TRIBE's released weights cover cortex only; reward signals (ventral striatum) are subcortical.
+
+Every run's held-out predictions are in [docs/results/](docs/results/) for anyone to re-check.
 
 <details>
 <summary>Pipeline check on synthetic data</summary>
@@ -245,7 +308,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] SnapUGC support (label file + sampled video download; ECR / NAWP targets)
 - [x] Run TRIBE v2 on a SnapUGC subset and publish the real comparison (run 1, 135 videos)
 - [x] Run 2: 531 videos, interim pre-registered test + raw-feature comparison
-- [ ] Run 3: pass 700 videos for the final pre-registered test (+ exploratory audio features)
+- [x] Run 3: 981 videos, final pre-registered test (supported) + sensitivity checks + audio features
 - [ ] Run on a real channel's back catalogue with YouTube Analytics retention curves
 - [x] Raw-feature baseline: TRIBE's own V-JEPA 2 / Wav2Vec-BERT / Llama 3.2 inputs, recorded during extraction (v0.8.0)
 - [ ] Train a subcortical (ventral striatum) readout with `tribev2.grids.run_subcortical`

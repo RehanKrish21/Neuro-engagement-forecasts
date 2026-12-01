@@ -55,3 +55,14 @@ The outcome, primary comparison, feature definitions, baseline columns, CV schem
 
 ## Progress log
 - **2026-11-25, run 2 (interim, 531 videos; 396 confirmatory):** primary comparison `avg(baseline,brain)` vs `baseline` on confirmatory videos: Spearman 0.219 vs 0.091, gain +0.128 [0.065, 0.189], P(gain > 0) = 1.00. The interval is entirely above 0, but the sample is below the pre-registered 700-video analysis point, so this is **interim**. The primary test will be run once more at ≥ 700 videos and reported whatever it shows. Files: `docs/results/run2_*`.
+- **2026-12-01, run 3: final pre-registered analysis (981 videos; 846 confirmatory).** Primary comparison `avg(baseline,brain)` vs `baseline` on confirmatory videos: Spearman 0.293 vs 0.179, **gain +0.114 [0.07, 0.16]**, P(gain > 0) = 1.00. The CI lies entirely above 0, so by the decision rule the result is **supported**. Sensitivity checks (not part of the rule):
+  - residual-permutation p = 0.005 (200 shuffles; null mean −0.065);
+  - gain +0.110 to +0.131 over 10 other fold seeds (10/10 positive);
+  - gain +0.122 [0.08, 0.16] against a flexible-duration baseline;
+  - gain +0.127 [0.05, 0.20] on official-link files and +0.112 [0.06, 0.16] on mirror files. Mirror videos have slightly higher ECR (+0.04, Mann–Whitney p = 0.025). Brain features barely predict the source (AUC 0.55; metadata 0.63).
+
+  On run 3's 450 new videos alone, which were not part of the interim look, the gain is +0.082 [0.02, 0.14]. It is smaller there because metadata scored higher on that batch (0.26 vs 0.09). Brain features scored 0.29 on both batches.
+
+  Precision: run 3's in-notebook check selected fp16 (`fp16+text_fp16`, 450 videos); runs 1–2 are `unknown` (531 videos). Brain-feature performance is the same in both groups (ρ 0.29 vs 0.29).
+
+  Exploratory: brain features do not beat TRIBE's raw inputs (raw 0.43, raw video 0.47; brain − raw = −0.10 [−0.16, −0.04]). The best predictor is raw video plus an AudioSet sound embedding (0.52). Files: `docs/results/run3_*`.
