@@ -84,9 +84,21 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 | CLIP image embedding (a vision model trained with captions) | 0.51 |
 | **V-JEPA 2 + CLIP + AudioSet sound model, averaged** | **0.56** (70% of pairs right) |
 
-- **Words themselves don't predict the hook,** even on videos with speech.
-- **Recognising *what is shown* in language-aligned terms does.** CLIP beats a video model trained without words.
-- **33 named scene labels beat the 98 brain features.**
+- **Words themselves don't predict the hook.** Spoken words, on-screen captions and titles add nothing beyond metadata. This holds even on the 842 videos that contain speech, where spoken-language features (0.23) and the predicted language network (0.20) score about the same as metadata (0.22).
+- **Seeing *what is shown* through human concepts does.** The two video models learned differently:
+  - **V-JEPA 2** learned from video alone, by predicting hidden parts of clips. It groups images by how things look and move.
+  - **CLIP** learned from 400 million images paired with their captions, so it groups images by the concepts people have names for: a face, food, a pet, a meme.
+
+  When we use CLIP there are no words involved: it only sees the frames. But language shaped *how* it sees, and that view predicts the hook better (0.51 vs 0.46). A plausible reading: in the first second, viewers decide "what is this, and do I care?", which is a question about concepts.
+- **33 readable scene labels beat the 98 brain features** (0.34 vs 0.29). These came from 16 plain descriptions written in advance:
+  - a close-up of a face; someone talking to the camera; a group of people; dancing;
+  - a baby or child; an animal; food; a vehicle; sports; nature; indoors;
+  - a text-heavy screen; a video game; a product; a dark scene; a meme.
+
+  CLIP scores every second of the video against all 16. Averaging over the first 5 seconds gives 16 numbers, averaging over the whole video gives 16 more, and one extra number measures how much the picture changes in the opening: 16 + 16 + 1 = 33. Each number has a plain meaning ("how face-like is the opening"), unlike the thousands of opaque numbers inside CLIP or V-JEPA 2.
+- **Next: which labels matter?** Do close-up faces in the first second help? Do text-heavy openings hurt? That gives a "what actually hooks people" table.
+
+*Caveats: these are AI models, not measurements of how the brain sees. The 16 descriptions were my choice, and a longer list could do better. The best combination (0.56) was found after seeing the results.*
 
 ## What I built
 
