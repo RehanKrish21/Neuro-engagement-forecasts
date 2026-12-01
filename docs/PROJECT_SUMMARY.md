@@ -1,0 +1,133 @@
+# Neuro-Engagement Forecasting
+
+**Can a model of the human brain predict which short videos hold attention?**
+
+GitHub: https://github.com/RehanKrish21/Neuro-engagement-forecasts
+
+> **Result:** In a pre-registered, independently reviewed test on 981 Snapchat videos, brain responses predicted by Meta's TRIBE v2 forecast whether viewers stay past the first 5 seconds, and added significant predictive value beyond video metadata (gain +0.11 in rank correlation, 95% CI 0.07–0.16; permutation p = 0.005). The raw video and audio AI features that TRIBE is built on predicted even better (ρ = 0.52). So the brain layer's value is **interpretability, not extra accuracy**.
+
+## The idea
+
+Neuroscience research ("neuroforecasting") has shown that brain activity measured in a small group of people can predict how millions will behave. In Tong et al. (2020, *PNAS*), brain responses to YouTube videos predicted real view counts and watch time better than people's own ratings did. The key signals were rising reward-related activity and falling aversion-related (anterior insula) activity. Those studies need an fMRI scanner.
+
+This project replaces the scanner with **TRIBE v2**, Meta's open AI model that predicts the brain's response to any video, second by second. It then tests, as rigorously as I could make it, whether those *predicted* brain responses forecast real engagement better than simple baselines.
+
+## How it works
+
+1. **Video → predicted brain activity.** TRIBE v2 combines three AI models: V-JEPA 2 (what's on screen), Wav2Vec-BERT (sound) and Llama 3.2 (the meaning of spoken words). Together they predict activity at 20,484 points on the cortex, once per second.
+2. **Brain activity → 10 interpretable networks.** The points are grouped into networks linked to:
+   - attention and mind-wandering;
+   - valuation and aversion;
+   - vision, hearing and language.
+
+   Two composite signals are added: an "affect balance" (valuation minus aversion) and an "attention index" (focus minus mind-wandering).
+3. **Networks → features.** For each network: the strength of the opening hook (first 5 s), averages, variability, trends and peak timing. That makes 98 features per video, or 28 in a compact set.
+4. **Features → engagement predictions.** Ridge regression, scored only on videos the model never saw in training (5-fold cross-validation).
+5. **A fair comparison.** Every model is compared against a metadata baseline (video length, title and description), using the same held-out videos and paired bootstrap confidence intervals.
+
+## Results
+
+**Data:** 981 videos from SnapUGC (ECCV 2024), a public dataset of Snapchat videos labelled with real engagement. The outcome is **ECR**, the share of viewers who keep watching past 5 seconds: a "hook" score.
+
+**The pre-registered test.** Before collecting most of the data, I fixed in writing:
+- the comparison;
+- the outcome;
+- the models;
+- the sample size (≥ 700 videos);
+- the decision rule.
+
+The test is scored only on the 846 videos that weren't used to form the hypothesis.
+
+| On 846 held-out videos | Spearman ρ [95% CI] | Picks the better of two videos |
+|---|---|---|
+| Metadata (length, title, description) | 0.18 [0.12, 0.25] | 56% |
+| Predicted brain features | 0.29 [0.23, 0.36] | 60% |
+| **Metadata + brain (pre-registered)** | **0.29 [0.23, 0.36]** | **60%** |
+
+**Verdict: supported.** The gain over metadata is +0.11 [0.07, 0.16].
+
+**Stress tests.** These were added after an independent code review, and the result survived all of them:
+- **Shuffled brain features (200×):** p = 0.005.
+- **10 different train/test splits:** the gain was positive in 10/10.
+- **Not a video-length artefact:** the gain still holds against a baseline that models length non-linearly (+0.12).
+- **Not a data-source artefact:** the gain holds both for videos from Snapchat's links (+0.13) and from a mirror copy (+0.11).
+- **Fresh videos only:** on the 450 videos never used in any earlier look, the gain is +0.08 [0.02, 0.14].
+
+**Brain features were the stable signal.** Across three data batches they scored ρ = 0.25, 0.29 and 0.29. Metadata swung between 0.09 and 0.40, depending on which videos happened to be downloadable.
+
+**The harder question: does the brain step beat its own inputs?** No, and I report that openly:
+
+| Predictor | Spearman ρ |
+|---|---|
+| Predicted brain features (98 numbers) | 0.33 |
+| Raw audio model (Wav2Vec-BERT) | 0.36 |
+| General sound model (AST, trained on AudioSet) | 0.39 |
+| Raw video model (V-JEPA 2) | 0.47 |
+| **Video + sound models combined** | **0.52** (68% of pairs right) |
+| Hand-crafted sound features (loudness, beats, silence) | 0.22 |
+| Spoken-language features (Llama 3.2 on transcripts) | 0.13 |
+
+- **What the video looks like matters most**, then what it sounds like. A general sound-recognition model beats a speech model, and adds to the video features.
+- **The brain layer keeps most of the signal in far fewer numbers.** It compresses ~22,000 opaque numbers into 98 named, brain-network features that a person can reason about.
+- **Hints from the networks** (small effects): a *lower* predicted valuation (mPFC) response during the hook, and more variable attention-network activity, go with better retention.
+
+## What I built
+
+- **A Python package and command-line tool (`neuroengage`)** that:
+  - extracts TRIBE predictions, plus TRIBE's raw inputs at no extra cost;
+  - computes brain-network and audio features;
+  - evaluates models with confidence intervals, permutation tests and sensitivity checks;
+  - scores new drafts.
+- **A cumulative data pipeline on free GPUs.** Kaggle notebooks run for 11 hours in the background on two T4 GPUs at once. Each run carries the previous runs' predictions forward, so the dataset grew from 135 to 531 to 981 videos.
+- **A pre-registration** with a public log of every deviation and addition, made before the data that tests it. Interim and final results are kept separate.
+- **An independent code review** before the final run. All issues it found were fixed and documented.
+- **62 automated tests** run on every change via GitHub Actions. They include null-data checks: the pipeline must find *nothing* when there's nothing to find.
+
+## Engineering problems solved
+
+- **Fitting a ~2-billion-parameter pipeline on a free 16 GB GPU.** Llama 3.2 loads in half precision straight onto the GPU. An automatic check also compares half- and full-precision brain predictions (r ≥ 0.98 per network) before using the faster mode.
+- **Dependency conflicts:**
+  - TRIBE pins an older PyTorch, which broke the preinstalled audio library.
+  - Kaggle's background runner pre-loads a different numpy.
+
+  The fix: every heavy step runs in its own fresh process.
+- **Dead data links.** About two-thirds of the dataset's video links were dead. I found a public mirror, matched videos by ID, and logged each video's source. The final analysis checks that the source doesn't explain the result.
+- **That fix exposed a bias.** The first run could only use surviving links, and that subset flattered the metadata baseline (ρ 0.40 vs 0.09 elsewhere). Recovering the dead-link videos revealed it.
+- **Silent data bugs caught:**
+  - TRIBE's 100-second processing window padded short videos.
+  - Numeric-looking IDs changed type on save and reload.
+  - Half-written files could crash the analysis.
+  - Test copies from the precision check could leak into the main data.
+- **Long jobs on unreliable free hardware.** Runs resume, skip broken videos with a log, use both GPUs, rebuild results if one GPU process dies, and stop cleanly before Kaggle's 12-hour limit.
+
+## Limitations
+
+- **Not a dopamine measurement.** fMRI tracks blood flow, and TRIBE's released model covers only the cortex. The valuation network is a cortical stand-in for reward signals.
+- **Average viewer.** TRIBE predicts a typical brain, not a specific audience.
+- **Predicted, not measured.** These are an AI model's guesses about brain activity, not scans.
+- **One platform, one outcome.** Snapchat videos, 5-second retention. Generalisation is untested.
+- **Correlation, not causation.** A feature that predicts retention isn't necessarily a lever a creator can pull.
+- **Non-commercial.** TRIBE v2 is licensed CC BY-NC 4.0. This project's code is MIT-licensed.
+
+## Tech stack
+
+- **Languages and libraries:** Python, PyTorch, Hugging Face Transformers, scikit-learn, pandas, matplotlib.
+- **Models:** Meta TRIBE v2 (V-JEPA 2, Wav2Vec-BERT 2.0, Llama 3.2-3B, WhisperX) and AST (AudioSet).
+- **Infrastructure:** GitHub Actions; Kaggle, Google Colab and Modal for GPU compute.
+
+## Next steps
+
+- **A second dataset** (SMP-Video, a different platform with creator IDs), to test generalisation.
+- **Second-by-second hook analysis:** which moment of the opening matters?
+- **Recognition features:** what is *shown* and *written on screen*, described in words (vision-language models, on-screen text), tested against the visual model.
+- **A deeper-brain reward readout** (TRIBE's released model covers only the cortex).
+
+## Suggested page layout
+
+1. **Hero:** the one-line question, the result callout above, and a GitHub button.
+2. **The idea:** neuroforecasting in two sentences, with the Tong et al. citation.
+3. **How it works:** the five steps as a diagram (the README's mermaid chart can be reused).
+4. **Results:** `docs/results/run3_snapugc_ecr.png`, the stress-test list, then `docs/results/run3_audio_comparison.png` for "brain vs its inputs".
+5. **What I built / problems solved:** these show judgement and debugging, which is what reviewers look for.
+6. **Limitations and ethics.**
+7. **Links:** GitHub, the Kaggle notebook, the pre-registration, references.
