@@ -101,6 +101,7 @@ def main() -> None:
     ap.add_argument("--bmd-emb", required=True)
     ap.add_argument("--features", default="", help="omit to run only the readout (step 1)")
     ap.add_argument("--n-boot", type=int, default=2000)
+    ap.add_argument("--n-null", type=int, default=500, help="shuffled-brain readouts for the null")
     args = ap.parse_args()
 
     # ---- 1. readouts from images -------------------------------------------------------
@@ -158,6 +159,9 @@ def main() -> None:
     if dur is not None:
         video = video.drop(columns=[c for c in ("duration_s",) if c in video]).merge(
             dur.reset_index().rename(columns={"index": "video_id"}), on="video_id", how="left")
+    if dur is not None:  # the main analysis uses videos TRIBE finished (they have a duration)
+        video = video[video["duration_s"].notna()].reset_index(drop=True)
+    video = video[video["ecr"].notna()].reset_index(drop=True)
     X = E.loc[video["video_id"]].to_numpy()
     cos_bmd = float((X.mean(0) / np.linalg.norm(X.mean(0))) @ (Xtr.mean(0) / np.linalg.norm(Xtr.mean(0))))
     print(f"\n2. {len(video)} SnapUGC videos. Domain check: cosine between mean CLIP embeddings of "
@@ -169,17 +173,26 @@ def main() -> None:
         pred_cols.append(col)
 
     # ---- 3. does a predicted real-brain response forecast ECR? -------------------------
-    print("\n3. Predicted real-brain response vs ECR (Spearman, 95% bootstrap CI):")
+    print("\n3. Predicted real-brain response vs ECR (Spearman, 95% bootstrap CI).")
+    print(f"   Null: the same readout trained on shuffled brain responses ({args.n_null}x), i.e. a direction in "
+          "CLIP space learned from noise; p = share of null |rho| >= observed |rho|.")
     ecr = video["ecr"].to_numpy()
     out = []
-    for col in pred_cols:
+    from sklearn.linear_model import Ridge
+    for region, col in zip(models, pred_cols):
         x = video[col].to_numpy()
         boots = []
         for _ in range(args.n_boot):
             i = rng.integers(0, len(x), len(x))
             boots.append(spearmanr(x[i], ecr[i]).statistic)
-        out.append({"predicted_region": col.split(":", 1)[1], "spearman_with_ecr": spearmanr(x, ecr).statistic,
-                    "ci_lo": np.percentile(boots, 2.5), "ci_hi": np.percentile(boots, 97.5)})
+        obs = spearmanr(x, ecr).statistic
+        alpha = models[region].alpha_
+        null = np.array([spearmanr(Ridge(alpha=alpha).fit(Xtr, rng.permutation(y[region][0])).predict(X), ecr).statistic
+                         for _ in range(args.n_null)])
+        out.append({"predicted_region": region, "spearman_with_ecr": obs,
+                    "ci_lo": np.percentile(boots, 2.5), "ci_hi": np.percentile(boots, 97.5),
+                    "null_abs_rho_95pct": np.percentile(np.abs(null), 95),
+                    "p_vs_shuffled_brain": (1 + np.sum(np.abs(null) >= abs(obs))) / (1 + len(null))})
     corr = pd.DataFrame(out)
     print(corr.round(3).to_string(index=False))
 

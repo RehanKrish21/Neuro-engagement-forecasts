@@ -16,7 +16,7 @@ We use the recommended `versionB` betas in MNI152 space. Regions come from the H
 
 `data/bmd_roi_responses.npz` holds each person's average response in each region to every clip and viewing (about 1 MB, made by `01_extract_rois.py` from about 35 GB of betas).
 
-## Results so far (2026-12-01)
+## Step 1–2: reliability and content readout (2026-12-01)
 
 `02_reliability_and_readout.py`:
 
@@ -34,17 +34,41 @@ We use the recommended `versionB` betas in MNI152 space. Regions come from the H
 - **But it is mostly shared with the anterior insula** (r = 0.47 between the two regions), not a distinct reward signal. The difference that Tong et al. found predictive (accumbens up, insula down) is **not reliable** here: reliability 0.10, and not predictable from content (r = 0.05). With 10 people and 3-second clips, what can be measured is a general "salience / this matters" response.
 - Reliability from only 3 viewings (training clips) is low for NAcc (0.03) and MPFC (0.07). The readout still generalises to the 10-viewing test clips, but it is learned from noisy targets.
 
-## Next step
+## Step 3: real-brain readouts on Snapchat videos (2026-12-02)
 
-Train the same readouts on the clips' **images** (CLIP image embeddings, as used for the Snapchat videos in `neuroengage.recognition`). Then apply them to the openings of the 1,340 SnapUGC videos and test whether predicted reward or salience responses forecast ECR.
+`03_image_readout_to_snapugc.py` and `04_null_domain_content.py`. Readouts trained on each clip's **image** (CLIP embedding of its first 3 s, 1 frame/s), using the clips as shown in the scanner.
 
-Two inputs are needed:
-- **The BOLD Moments clips.** They are distributed under separate terms of use at boldmomentsdataset.csail.mit.edu, and only the dataset user can agree to those terms.
-- **SnapUGC CLIP image embeddings**, from a Kaggle run's `…_features.zip`.
+**Image readouts, 102 held-out clips:**
 
-The clips are 3 GB, so they stay on Kaggle in a **private** dataset (they must not be redistributed). There, `neuroengage embed-clips` turns them into a ~2 MB file of CLIP image embeddings, using the same recipe as the Snapchat videos' `emb__image_hook`. Only that file is needed here, and it isn't committed to this repo.
+| Region | r | p |
+|---|---|---|
+| Amygdala | 0.57 | < 0.001 |
+| Visual cortex | 0.39 | < 0.001 |
+| Anterior insula | 0.33 | < 0.001 |
+| Salience (NAcc + AIns) | 0.27 | 0.002 |
+| Medial PFC | 0.20 | 0.02 |
+| Nucleus accumbens | 0.19 | 0.03 |
+| NAcc − AIns balance | 0.15 | 0.06 |
 
-Caption embeddings can't be used for that transfer: CLIP's text and image embeddings occupy different regions of its space (the "modality gap").
+**Applied to the openings of the 1,340 SnapUGC videos.** The null hypothesis is that the brain-trained direction in CLIP space is no better than readouts trained on 5,000 shuffled brain responses:
+
+| Predicted real-brain response | Spearman with ECR [95% CI] | p vs shuffled-brain readouts |
+|---|---|---|
+| Nucleus accumbens | **−0.27** [−0.32, −0.22] | 0.008 |
+| Salience (NAcc + AIns) | **−0.26** [−0.31, −0.21] | 0.006 |
+| Anterior insula | −0.22 [−0.27, −0.17] | 0.016 |
+| Amygdala / medial PFC / visual cortex / NAcc − AIns | −0.13 to +0.08 | ≥ 0.15 |
+
+What this means:
+- **The reward and salience readouts carry real information about the hook.** They beat directions learned from shuffled brain data. NAcc and salience survive a Holm correction across the 7 regions, narrowly; the insula alone doesn't. One predicted number (NAcc) added to the metadata baseline lifts it from 0.22 to **0.34** (+0.12 [0.07, 0.16]). That's about as much as TRIBE's 98 brain features add.
+- **The direction is the opposite of Tong et al.'s reward finding:** a *higher* predicted reward response goes with a *lower* hook rate. The content explains why:
+  - In the scanner, real NAcc responses were highest for **consumption** (drinking, chewing, baking), a classic reward pattern.
+  - On Snapchat, the readout rates **face close-ups (+0.39) and food (+0.32)** highest, and **sports (−0.44) and memes (−0.39)** lowest.
+  - But memes (+0.29) and sports (+0.18) are among the best-retaining openings.
+- **It is mostly a content signal.** Beyond the 33 CLIP scene labels, predicted NAcc adds only +0.02 [0.00, 0.04] and salience +0.03 [0.01, 0.05].
+- **The transfer is a big extrapolation.** A classifier tells Snapchat openings from the scanner clips with AUC 0.996: the scanner clips are everyday events, with no memes, gameplay or talking heads. And full CLIP (0.52) predicts the hook far better than any one-number brain readout.
+
+**Bottom line:** real fMRI gives a reward signal that TRIBE can't. The reward region responds reliably to what a clip shows, especially consumption. Transferred to Snapchat, it is a real but content-driven predictor of the hook, with the opposite sign to the classic finding. A clean test of "reward response → engagement" on short-form video would need brain data recorded *on short-form videos*.
 
 ## Caveats
 
