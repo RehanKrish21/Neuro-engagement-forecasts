@@ -330,6 +330,7 @@ def build_manifest(
     if n is not None:
         rest = _stratified(rest, max(n - len(kept), 0), seed, stratify_on, n_bins)
     df = pd.concat([kept, rest])
-    cols = ["video_id", "path", *[c for c in ("nawp", "ecr") if c in df]]
+    # title text is kept for the exploratory title-meaning features (not used by the baseline)
+    cols = ["video_id", "path", *[c for c in ("nawp", "ecr", "title") if c in df]]
     manifest = df[cols].merge(text_baselines(df), on="video_id")
     return manifest.reset_index(drop=True)

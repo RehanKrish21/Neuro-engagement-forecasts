@@ -223,6 +223,7 @@ def run_score_training(
     exploratory_ids: set[str] | None = None,
     raw_features: pd.DataFrame | None = None,
     audio_features: pd.DataFrame | None = None,
+    recognition_features: pd.DataFrame | None = None,
     sources: pd.DataFrame | None = None,
     precision_info: pd.DataFrame | None = None,
     n_perm: int = 200,
@@ -255,6 +256,12 @@ def run_score_training(
     other fold seeds, a flexible-duration baseline and, with ``sources``
     (``video_id, source`` = official/mirror), checks for a video-source confound.
     ``precision_info`` (``video_id, precision``) is summarised in run_info.json.
+
+    ``recognition_features`` (from
+    :func:`neuroengage.recognition.recognition_feature_table`) adds an
+    exploratory section on content put into words (CLIP scene labels, on-screen
+    text, title meaning), and a check of spoken-language features on videos
+    that contain speech.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -383,6 +390,15 @@ def run_score_training(
         info["n_videos_with_audio"] = int(video["video_id"].isin(set(audio_features["video_id"].astype(str))).sum())
         (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
+    rec_section: list[str] = []
+    if recognition_features is not None and len(recognition_features):
+        rec_section = _recognition_comparison(video, recognition_features, raw_features, targets, sets,
+                                              group_col, normalize_within_group, n_splits, seed, n_boot,
+                                              out_dir, ci)
+        info["n_videos_with_recognition"] = int(
+            video["video_id"].isin(set(recognition_features["video_id"].astype(str))).sum())
+        (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
+
     pv = pd.DataFrame({
         "subset": pooled_df["subset"],
         "target": pooled_df["target"],
@@ -429,6 +445,7 @@ def run_score_training(
     parts += sens_section
     parts += raw_section
     parts += audio_section
+    parts += rec_section
     for target in targets:
         parts += [f"## Largest standardized coefficients: {target} (baseline+brain ridge)", "",
                   _fmt(top[top.target == target].drop(columns="target")), ""]
@@ -524,6 +541,113 @@ def _audio_comparison(video, audio_features, raw_features, targets, sets, group_
         _fmt(tv),
         "",
     ]
+
+
+def _compare(data, targets, fsets, group_col, normalize_within_group, n_splits, seed, n_boot,
+             ensembles=None, set_models=None, oof_name=None, out_dir=None) -> pd.DataFrame:
+    """Pooled metrics (gains vs ``baseline``) of several feature sets on ``data``."""
+    tables = []
+    for target in targets:
+        col = target
+        if group_col and normalize_within_group:
+            col = f"{target}__group_z"
+            data[col] = creator_normalize(data, target, creator_col=group_col).to_numpy()
+        res = evaluate_video_model(data, col, fsets, group_col=group_col, n_splits=n_splits, seed=seed,
+                                   ensembles=ensembles, set_models=set_models)
+        if oof_name and out_dir is not None:
+            res.oof_predictions.to_csv(Path(out_dir) / f"oof_{oof_name}_{target}.csv", index=False)
+        tables.append(pooled_metrics(res.oof_predictions, baseline="baseline", n_boot=n_boot, seed=seed)
+                      .assign(target=target))
+    return pd.concat(tables, ignore_index=True)
+
+
+def _metrics_view(t: pd.DataFrame, ci) -> pd.DataFrame:
+    return pd.DataFrame({
+        "target": t["target"], "feature_set": t["feature_set"],
+        "spearman": t["spearman"].round(3), "95% CI": ci(t["spearman_lo"], t["spearman_hi"]),
+        "pairwise_acc": t["pairwise_acc"].round(3), "pairwise 95% CI": ci(t["pairwise_lo"], t["pairwise_hi"]),
+        "gain_vs_baseline": t["gain_vs_baseline"].round(3), "gain 95% CI": ci(t["gain_lo"], t["gain_hi"]),
+        "P(gain>0)": t["p_gain_positive"].round(2),
+    })
+
+
+def _recognition_comparison(video, rec_features, raw_features, targets, sets, group_col,
+                            normalize_within_group, n_splits, seed, n_boot, out_dir, ci) -> list[str]:
+    """Exploratory: content put into words (CLIP labels, on-screen text, title) + spoken language on speech videos."""
+    title = "## Recognition features: content put into words (exploratory, added 2026-12-01)"
+    rec = rec_features.assign(video_id=rec_features["video_id"].astype(str))
+    data = video.merge(rec, on="video_id")
+    raw_cols: list[str] = []
+    if raw_features is not None and len(raw_features):
+        raw = raw_features.assign(video_id=raw_features["video_id"].astype(str))
+        with_raw = data.merge(raw, on="video_id")
+        if len(with_raw) >= MIN_RAW_VIDEOS:  # compare against TRIBE's inputs on the same videos
+            data, raw_cols = with_raw, [c for c in raw.columns if c.startswith("raw:")]
+    if len(data) < MIN_RAW_VIDEOS:
+        return [title, "", f"Skipped: only {len(data)} videos have recognition features (need {MIN_RAW_VIDEOS}).", ""]
+    labels = [c for c in rec.columns if c.startswith("rec:") and not c.startswith(("rec:ocr_", "rec:has_"))]
+    ocr = [c for c in rec.columns if c.startswith("rec:ocr_")] + ["rec:has_ocr_text"]
+    emb = {k: [c for c in rec.columns if c.startswith(f"recemb:{k}:")] for k in ("image_hook", "image_mean", "ocr", "title")}
+    fsets = {"baseline": sets["baseline"], "brain": sets["brain"], "scene_labels": labels, "onscreen_text": ocr,
+             "onscreen_text_meaning": ocr + emb["ocr"], "title_meaning": emb["title"] + ["rec:has_title_text"],
+             "recognition_interpretable": labels + ocr, "brain+recognition_interpretable": sets["brain"] + labels + ocr,
+             "clip_image": emb["image_hook"] + emb["image_mean"] + labels}
+    raw_video = [c for c in raw_cols if c.startswith("raw:video:")]
+    raw_text = [c for c in raw_cols if c.startswith("raw:text:")]
+    ensembles = {}
+    if raw_video:
+        fsets["raw_video"] = raw_video
+        fsets["raw_video+clip_image"] = raw_video + fsets["clip_image"]
+        ensembles["avg(raw_video,clip_image)"] = ("raw_video", "clip_image")
+    if raw_text:
+        fsets["raw_text (speech, Llama 3.2)"] = raw_text
+    fsets = {k: v for k, v in fsets.items() if v}
+    wide = ("onscreen_text_meaning", "title_meaning", "clip_image", "raw")
+    set_models = {k: "ridge_wide" for k in fsets if k.startswith(wide)}
+    t = _compare(data, targets, fsets, group_col, normalize_within_group, n_splits, seed, n_boot,
+                 ensembles, set_models, "recognition", out_dir)
+    t.to_csv(out_dir / "recognition_comparison_metrics.csv", index=False)
+    try:
+        from .plots import plot_pooled
+
+        plot_pooled(t.assign(subset="recognition"), out_dir / "recognition_comparison.png",
+                    title=f"Content put into words vs brain and video ({len(data)} videos)")
+    except ImportError:
+        pass
+    parts = [
+        title, "",
+        f"{len(data)} videos{' (those with raw features too)' if raw_cols else ''}. `scene_labels` ({len(labels)}): "
+        "CLIP zero-shot probabilities that the opening (first 5 s) and the whole video show each of "
+        f"{len(labels) // 2} plain-language descriptions (face close-up, food, animal, text-heavy, ...), plus "
+        "how much the picture changes in the opening. `onscreen_text` (6): Tesseract OCR at 0.5, 2 and 4 s: "
+        "words, text area, how early text appears. `onscreen_text_meaning` adds a CLIP text embedding of what "
+        "the text says; `title_meaning` embeds the title. `clip_image` = CLIP image embeddings + labels. Gains "
+        "are relative to the metadata baseline. Not part of the pre-registered test.", "",
+        "![recognition comparison](recognition_comparison.png)", "", _fmt(_metrics_view(t, ci)), "",
+    ]
+    # Spoken language, where there is any: TRIBE's text input only exists when someone speaks.
+    speech_col = "raw:text:present"
+    if speech_col in data:
+        speech = data[data[speech_col] > 0.5].reset_index(drop=True)
+        lang = [c for c in sets["brain"] if c.startswith("language__")]
+        if len(speech) >= MIN_RAW_VIDEOS and raw_text:
+            ssets = {"baseline": sets["baseline"], "brain": sets["brain"], "brain_language_network": lang,
+                     "raw_text (speech, Llama 3.2)": [c for c in raw_text if c != speech_col],
+                     "raw_audio": [c for c in raw_cols if c.startswith("raw:audio:")], "raw_video": raw_video}
+            ssets = {k: v for k, v in ssets.items() if v}
+            st = _compare(speech, targets, ssets, group_col, normalize_within_group, n_splits, seed, n_boot,
+                          set_models={k: "ridge_wide" for k in ssets if k.startswith("raw")})
+            st.to_csv(out_dir / "speech_only_metrics.csv", index=False)
+            parts += [
+                "### Spoken language, on videos with speech only", "",
+                f"{len(speech)} of {len(data)} videos have a speech transcript (TRIBE's language input is empty "
+                "for the rest, which dilutes language features in the full sample). Models are trained and "
+                "tested on these videos only. `brain_language_network` = the predicted language-network "
+                f"features ({len(lang)}).", "", _fmt(_metrics_view(st, ci)), "",
+            ]
+        else:
+            parts += [f"Speech-only check skipped: {len(speech)} videos with speech (need {MIN_RAW_VIDEOS}).", ""]
+    return parts
 
 
 def _raw_comparison(video, raw_features, targets, sets, group_col, normalize_within_group,

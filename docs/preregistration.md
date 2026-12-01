@@ -52,6 +52,13 @@ The outcome, primary comparison, feature definitions, baseline columns, CV schem
   Also from v0.11: the TRIBE precision is recorded in each prediction file and summarised in `run_info.json`. Runs 1 and 2 show as `unknown`: both used fp32 autocast with Llama 3.2 in float16 (low-memory mode), except possibly fp16 autocast in run 2, which the run log would show. A truncated prediction file can no longer crash the analysis. If one GPU process dies, the table is rebuilt from all saved predictions. Only the main run's predictions are carried over between runs, not the precision-check copies, which could previously replace up to 2 videos' predictions.
 
   Note on independence: about 400 of the confirmatory videos in the final analysis were already in the run-2 interim look. The final result is therefore not independent of the interim result.
+- **2026-12-01 (after the final test, before run 4 started), exploratory additions.** The pre-registered test is closed: its result is run 3's (supported). Run 4 aims for 1,500 videos. The primary rows in later reports are **descriptive updates**, not a new test. Added, and labelled exploratory in every report:
+  - *recognition features*, i.e. video content put into words, since TRIBE's language input covers only spoken words:
+    - CLIP zero-shot probabilities for 16 plain-language scene descriptions (opening and whole video), plus how much the picture changes in the opening;
+    - CLIP image embeddings;
+    - on-screen text read by Tesseract OCR at 0.5, 2 and 4 s (word count, text area, how early text appears), plus a CLIP text embedding of what it says;
+    - a CLIP text embedding of the title.
+  - a *speech-only check*: models trained and tested only on videos with a speech transcript. It compares TRIBE's spoken-language features (Llama 3.2) and the predicted language-network features against the baseline, brain, raw audio and raw video features.
 
 ## Progress log
 - **2026-11-25, run 2 (interim, 531 videos; 396 confirmatory):** primary comparison `avg(baseline,brain)` vs `baseline` on confirmatory videos: Spearman 0.219 vs 0.091, gain +0.128 [0.065, 0.189], P(gain > 0) = 1.00. The interval is entirely above 0, but the sample is below the pre-registered 700-video analysis point, so this is **interim**. The primary test will be run once more at ≥ 700 videos and reported whatever it shows. Files: `docs/results/run2_*`.

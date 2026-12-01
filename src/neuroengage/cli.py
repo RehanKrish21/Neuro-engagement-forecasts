@@ -1,4 +1,4 @@
-"""Command line: ``neuroengage {demo,extract,audio-extract,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
+"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
 
 from __future__ import annotations
 
@@ -127,6 +127,25 @@ def _audio(audio_dir: str, manifest: pd.DataFrame):
     return table
 
 
+def _recognition(rec_dir: str, manifest: pd.DataFrame):
+    if not rec_dir:
+        return None
+    from .recognition import recognition_feature_table
+
+    table = recognition_feature_table(rec_dir, ids=set(manifest["video_id"].astype(str)))
+    print(f"Recognition features found for {len(table)} videos")
+    return table
+
+
+def _recognition_extract(args) -> None:
+    from .recognition import Recognizer, extract_recognition_features
+
+    manifest = pd.read_csv(args.manifest, dtype={"video_id": str})
+    log = extract_recognition_features(manifest, args.out, Recognizer(args.model, device=args.device),
+                                       overwrite=args.overwrite, workers=args.workers or None)
+    print(log["status"].value_counts().to_string())
+
+
 def _sources(spec: str):
     if not spec:
         return None
@@ -171,6 +190,7 @@ def _train_scores(args) -> None:
         exploratory_ids=_exploratory(args.exploratory_ids),
         raw_features=_raw(args.raw_from, manifest),
         audio_features=_audio(args.audio_from, manifest),
+        recognition_features=_recognition(args.recognition_from, manifest),
         sources=_sources(args.sources),
         precision_info=_precision(args.raw_from, manifest),
         n_perm=args.n_perm, cv_repeats=args.cv_repeats,
@@ -303,6 +323,8 @@ def main(argv: list[str] | None = None) -> None:
     ts_.add_argument("--seed", type=int, default=0)
     ts_.add_argument("--title", default="Results")
     ts_.add_argument("--n-boot", type=int, default=2000, help="Bootstrap resamples for 95%% CIs")
+    ts_.add_argument("--recognition-from", default="",
+                     help="Folder from recognition-extract: exploratory scene-label/on-screen-text/title section")
     ts_.add_argument("--n-perm", type=int, default=200,
                      help="Shuffles for the sensitivity permutation test (0 = skip sensitivity checks)")
     ts_.add_argument("--cv-repeats", type=int, default=10, help="Extra fold seeds for the sensitivity check")
@@ -347,6 +369,16 @@ def main(argv: list[str] | None = None) -> None:
     tp.add_argument("--out", default="work")
     tp.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
     tp.set_defaults(func=_timeseries_from_preds)
+
+    rc = sub.add_parser("recognition-extract",
+                        help="CLIP scene labels/embeddings + on-screen text (OCR) + title meaning per video")
+    rc.add_argument("--manifest", required=True, help="CSV with video_id,path[,title]")
+    rc.add_argument("--out", required=True, help="Folder for <video_id>.npz recognition features")
+    rc.add_argument("--model", default="openai/clip-vit-base-patch16")
+    rc.add_argument("--device", default="auto")
+    rc.add_argument("--workers", type=int, default=0, help="Threads for decoding + OCR (default: all CPUs)")
+    rc.add_argument("--overwrite", action="store_true")
+    rc.set_defaults(func=_recognition_extract)
 
     mg = sub.add_parser("merge-shards", help="Combine sharded extract outputs")
     mg.add_argument("--out", default="work")

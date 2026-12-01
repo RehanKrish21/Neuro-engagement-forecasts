@@ -81,7 +81,7 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 - **A cumulative data pipeline on free GPUs.** Kaggle notebooks run for 11 hours in the background on two T4 GPUs at once. Each run carries the previous runs' predictions forward, so the dataset grew from 135 to 531 to 981 videos.
 - **A pre-registration** with a public log of every deviation and addition, made before the data that tests it. Interim and final results are kept separate.
 - **An independent code review** before the final run. All issues it found were fixed and documented.
-- **62 automated tests** run on every change via GitHub Actions. They include null-data checks: the pipeline must find *nothing* when there's nothing to find.
+- **66 automated tests** run on every change via GitHub Actions. They include null-data checks: the pipeline must find *nothing* when there's nothing to find.
 
 ## Engineering problems solved
 
@@ -119,7 +119,7 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 
 - **A second dataset** (SMP-Video, a different platform with creator IDs), to test generalisation.
 - **Second-by-second hook analysis:** which moment of the opening matters?
-- **Recognition features:** what is *shown* and *written on screen*, described in words (vision-language models, on-screen text), tested against the visual model.
+- **Recognition features (run 4, in progress):** what is *shown* and *written on screen*, put into words: CLIP scene labels, OCR of on-screen text, title meaning, plus a test of spoken-language features on videos that contain speech.
 - **A deeper-brain reward readout** (TRIBE's released model covers only the cortex).
 
 ## Suggested page layout

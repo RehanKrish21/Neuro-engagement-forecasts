@@ -122,6 +122,11 @@ What this does and doesn't show:
 </details>
 
 ### Next
+- **Run 4 (exploratory, up to 1,500 videos): content put into words.** TRIBE's language input only covers *spoken* words, and its video model has no words at all. Run 4 adds:
+  - on-screen text read by OCR (how much, how early, what it says);
+  - CLIP scene labels ("a close-up of a face", "food", "text-heavy"…);
+  - the title's meaning;
+  - a check of spoken-language features on videos that actually contain speech.
 - **A second dataset** (e.g. SMP-Video), to see whether brain + video + sound features generalise beyond Snapchat.
 - **Per-second hook features:** which second of the opening does the work?
 - **Subcortical readout:** TRIBE's released weights cover cortex only; reward signals (ventral striatum) are subcortical.
@@ -180,7 +185,7 @@ flowchart LR
 git clone https://github.com/RehanKrish21/Neuro-engagement-forecasts.git
 cd Neuro-engagement-forecasts
 pip install -e ".[test]"
-pytest -q                                 # 62 tests
+pytest -q                                 # 66 tests
 neuroengage demo --out results/demo       # synthetic data with planted signal
 neuroengage demo --null --out results/null  # control: no signal → no gain
 neuroengage demo --snapugc --out results/snap  # per-video scores, SnapUGC-shaped
@@ -328,13 +333,14 @@ src/neuroengage/
   sensitivity.py    permutation test, repeated CV, flexible-duration baseline, video-source checks
   snapugc.py        SnapUGC label loader + stratified subsampling → manifest
   audio.py          sound features: loudness/silence/onsets/beat + AudioSet tags & embedding (AST)
+  recognition.py    content in words: CLIP scene labels/embeddings, on-screen text (OCR), title meaning
   parallel.py       one extraction worker per GPU, progress/ETA, merge
   synthetic.py      planted-signal and null synthetic data for demos/tests
-  cli.py            neuroengage {demo, extract, audio-extract, merge-shards, timeseries-from-preds, train, train-scores, snapugc-download, snapugc-prepare, score}
+  cli.py            neuroengage {demo, extract, audio-extract, recognition-extract, merge-shards, timeseries-from-preds, train, train-scores, snapugc-download, snapugc-prepare, score}
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
-tests/              62 tests, including signal-recovery and null-control checks
+tests/              66 tests, including signal-recovery and null-control checks
 ```
 
 ## References
