@@ -286,6 +286,48 @@ def extract_recognition_features(
     return pd.DataFrame(rows)
 
 
+VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v")
+
+
+def embed_clips(
+    videos_dir: str | Path,
+    recognizer: Recognizer,
+    out_path: str | Path,
+    hook_seconds: int = HOOK_SECONDS,
+    workers: int | None = None,
+) -> pd.DataFrame:
+    """CLIP image embedding of every video under ``videos_dir`` (searched recursively).
+
+    Per clip, the per-second frames of the first ``hook_seconds`` are embedded and
+    averaged exactly like ``emb__image_hook`` for SnapUGC videos, so a model trained
+    on one set of clips can be applied to the other. Writes ``out_path`` (.npz with
+    ``ids`` = file names without extension, ``paths`` relative to ``videos_dir``,
+    ``hook`` = (n, d) embeddings, ``n_frames``). Only embeddings are saved, never frames.
+    """
+    root = Path(videos_dir)
+    paths = sorted(p for p in root.rglob("*") if p.suffix.lower() in VIDEO_SUFFIXES and not p.name.startswith("."))
+    if not paths:
+        raise FileNotFoundError(f"No video files under {root}")
+    ids, rels, embs, counts = [], [], [], []
+    t0 = time.time()
+    frames_of = lambda p: video_frames(p, max_seconds=hook_seconds)  # noqa: E731
+    with ThreadPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2))) as pool:
+        for i, (path, frames) in enumerate(zip(paths, pool.map(frames_of, paths)), 1):
+            if len(frames):
+                img = recognizer.embed_images(frames[:hook_seconds])
+                ids.append(path.stem)
+                rels.append(str(path.relative_to(root)))
+                embs.append(img.mean(axis=0).astype(np.float32))
+                counts.append(len(frames[:hook_seconds]))
+            else:
+                logger.warning("No frames decoded from %s", path)
+            if i % 100 == 0 or i == len(paths):
+                logger.info("Embedded %d/%d clips (%.0f s)", i, len(paths), time.time() - t0)
+    np.savez_compressed(out_path, ids=np.array(ids), paths=np.array(rels), hook=np.stack(embs),
+                        n_frames=np.array(counts))
+    return pd.DataFrame({"id": ids, "path": rels, "n_frames": counts})
+
+
 def recognition_feature_table(rec_dir: str | Path, ids: set[str] | None = None) -> pd.DataFrame:
     """One row per video: ``rec:<name>`` scalars and ``recemb:<kind>:<i>`` embeddings."""
     rows = []

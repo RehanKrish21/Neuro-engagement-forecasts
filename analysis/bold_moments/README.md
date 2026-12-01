@@ -42,6 +42,8 @@ Two inputs are needed:
 - **The BOLD Moments clips.** They are distributed under separate terms of use at boldmomentsdataset.csail.mit.edu, and only the dataset user can agree to those terms.
 - **SnapUGC CLIP image embeddings**, from a Kaggle run's `…_features.zip`.
 
+The clips are 3 GB, so they stay on Kaggle in a **private** dataset (they must not be redistributed). There, `neuroengage embed-clips` turns them into a ~2 MB file of CLIP image embeddings, using the same recipe as the Snapchat videos' `emb__image_hook`. Only that file is needed here, and it isn't committed to this repo.
+
 Caption embeddings can't be used for that transfer: CLIP's text and image embeddings occupy different regions of its space (the "modality gap").
 
 ## Caveats

@@ -134,3 +134,20 @@ def test_recognition_and_speech_sections_in_report(tmp_path):
     assert {"brain_language_network", "raw_text (speech, Llama 3.2)"} <= set(s["feature_set"])
     report = (tmp_path / "report.md").read_text()
     assert "Recognition features: content put into words" in report and "60 of 80 videos have a speech" in report
+
+
+@needs_ffmpeg
+def test_embed_clips_matches_hook_embedding(tmp_path):
+    from neuroengage.recognition import embed_clips, video_frames
+
+    (tmp_path / "clips" / "sub").mkdir(parents=True)
+    _video(tmp_path / "clips" / "0001.mp4", "red")
+    _video(tmp_path / "clips" / "sub" / "0002.mp4", "blue")
+    (tmp_path / "clips" / "notes.txt").write_text("not a video")
+    rec = FakeRecognizer()
+    table = embed_clips(tmp_path / "clips", rec, tmp_path / "emb.npz", hook_seconds=3, workers=1)
+    assert table["id"].tolist() == ["0001", "0002"] and (table["n_frames"] == 3).all()
+    d = np.load(tmp_path / "emb.npz")
+    assert d["hook"].shape == (2, 8) and d["paths"].tolist() == ["0001.mp4", "sub/0002.mp4"]
+    expected = rec.embed_images(video_frames(tmp_path / "clips" / "0001.mp4")[:3]).mean(axis=0)
+    assert np.allclose(d["hook"][0], expected, atol=1e-6)        # same recipe as SnapUGC's image_hook

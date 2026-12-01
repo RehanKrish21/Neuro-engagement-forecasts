@@ -1,4 +1,4 @@
-"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
+"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,embed-clips,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
 
 from __future__ import annotations
 
@@ -144,6 +144,14 @@ def _recognition_extract(args) -> None:
     log = extract_recognition_features(manifest, args.out, Recognizer(args.model, device=args.device),
                                        overwrite=args.overwrite, workers=args.workers or None)
     print(log["status"].value_counts().to_string())
+
+
+def _embed_clips(args) -> None:
+    from .recognition import Recognizer, embed_clips
+
+    table = embed_clips(args.videos, Recognizer(args.model, device=args.device), args.out,
+                        hook_seconds=args.seconds, workers=args.workers or None)
+    print(f"Wrote {args.out}: {len(table)} clips, {table['n_frames'].mean():.1f} frames each on average")
 
 
 def _sources(spec: str):
@@ -379,6 +387,16 @@ def main(argv: list[str] | None = None) -> None:
     rc.add_argument("--workers", type=int, default=0, help="Threads for decoding + OCR (default: all CPUs)")
     rc.add_argument("--overwrite", action="store_true")
     rc.set_defaults(func=_recognition_extract)
+
+    ec = sub.add_parser("embed-clips",
+                        help="CLIP image embeddings of every video in a folder (e.g. BOLD Moments clips), as one .npz")
+    ec.add_argument("--videos", required=True, help="Folder searched recursively for .mp4/.webm/.mov/...")
+    ec.add_argument("--out", required=True, help="Output .npz (ids, paths, hook embeddings)")
+    ec.add_argument("--seconds", type=int, default=5, help="Embed the first N seconds (1 frame per second)")
+    ec.add_argument("--model", default="openai/clip-vit-base-patch16")
+    ec.add_argument("--device", default="auto")
+    ec.add_argument("--workers", type=int, default=0)
+    ec.set_defaults(func=_embed_clips)
 
     mg = sub.add_parser("merge-shards", help="Combine sharded extract outputs")
     mg.add_argument("--out", default="work")
