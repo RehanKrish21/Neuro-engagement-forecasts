@@ -4,7 +4,11 @@
 
 GitHub: https://github.com/RehanKrish21/Neuro-engagement-forecasts
 
-> **Result:** In a pre-registered, independently reviewed test on 981 Snapchat videos, brain responses predicted by Meta's TRIBE v2 forecast whether viewers stay past the first 5 seconds, and added significant predictive value beyond video metadata (gain +0.11 in rank correlation, 95% CI 0.07–0.16; permutation p = 0.005). The raw video and audio AI features that TRIBE is built on predicted even better (ρ = 0.52). So the brain layer's value is **interpretability, not extra accuracy**.
+> **Results in brief:**
+> 1. **Brain responses predicted by Meta's TRIBE v2 forecast the hook.** In a pre-registered, independently reviewed test on Snapchat videos, they added significant predictive value beyond metadata for whether viewers stay past the first 5 seconds (gain +0.11 in rank correlation, 95% CI 0.07–0.16; permutation p = 0.005).
+> 2. **The AI features TRIBE is built on predict even better:** video, image–caption and sound models reach ρ = 0.56. The brain layer's value is **interpretability**, not extra accuracy.
+> 3. **Real brain data adds a signal the AI brain model can't:** a reward-region response learned from real fMRI forecasts the hook too, but in the opposite direction to the classic YouTube finding, and mostly through content.
+> 4. **What hooks people:** meme-style images, text on screen, a loud first second and early speech hold viewers. Silence, face close-ups and scenic shots lose them.
 
 ## The idea
 
@@ -100,6 +104,25 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 
 *Caveats: these are AI models, not measurements of how the brain sees. The 16 descriptions were my choice, and a longer list could do better. The best combination (0.56) was found after seeing the results.*
 
+### What hooks people? (exploratory, 1,340 videos)
+
+Every interpretable feature of the first 5 seconds (what's shown, text on screen, sound), compared with how many viewers stay. These are associations across videos, not causes.
+
+| Holds viewers | Points of viewers staying* | Loses viewers | Points* |
+|---|---|---|---|
+| Meme-style images | +22 | Silence in the first 2 s | −12 |
+| Text on screen | +11 to +16 | Slow start to speech | −10 |
+| Sports | +14 | Face close-ups | −9 |
+| A loud first second | +11 | Dark scenes | −9 |
+| A video game | +9 | Landscapes | −7 |
+| Speech early, laughter | +7 to +8 | Singing, dancing, food, rooms | −5 to −6 |
+
+*Difference in the share of viewers staying past 5 s between videos highest and lowest on the feature.
+
+- **Holding everything else constant,** text on screen, meme-style images, sports and visual change still help, and singing, dancing and early silence still hurt.
+- **In one line:** loud, wordy, meme-like, action openings hold viewers; quiet, slow, scenic or performance openings lose them.
+- **Second by second:** a lower predicted valuation (medial prefrontal) response from the *second* second on goes with a better hook. But timing detail predicts no better than the opening's average, partly because predicted brain responses are blurred in time.
+
 ### Real brain data: does a reward-region response predict the hook?
 
 TRIBE only predicts the cortex, but the reward signal that forecast YouTube engagement in Tong et al. (2020) comes from the **nucleus accumbens**, deep in the brain. I used public fMRI of 10 people watching 1,102 three-second clips (the BOLD Moments Dataset):
@@ -121,7 +144,9 @@ TRIBE only predicts the cortex, but the reward signal that forecast YouTube enga
 - **A cumulative data pipeline on free GPUs.** Kaggle notebooks run for 11 hours in the background on two T4 GPUs at once. Each run carries the previous runs' predictions forward, so the dataset grew from 135 to 531 to 981 videos.
 - **A pre-registration** with a public log of every deviation and addition, made before the data that tests it. Interim and final results are kept separate.
 - **An independent code review** before the final run. All issues it found were fixed and documented.
-- **66 automated tests** run on every change via GitHub Actions. They include null-data checks: the pipeline must find *nothing* when there's nothing to find.
+- **Recognition features:** CLIP scene labels, OCR of on-screen text and title meaning for every video, plus a speech-only test of spoken-language features.
+- **A real-fMRI analysis:** public brain data (OpenNeuro, about 35 GB processed in streaming fashion) turned into reward, salience and valuation readouts. They were validated on held-out clips, transferred to the Snapchat videos, and tested against 5,000 shuffled-brain readouts.
+- **68 automated tests** run on every change via GitHub Actions. They include null-data checks: the pipeline must find *nothing* when there's nothing to find.
 
 ## Engineering problems solved
 
@@ -138,11 +163,15 @@ TRIBE only predicts the cortex, but the reward signal that forecast YouTube enga
   - Numeric-looking IDs changed type on save and reload.
   - Half-written files could crash the analysis.
   - Test copies from the precision check could leak into the main data.
+- **Working with real brain data safely:**
+  - I checked the brain-data layout before trusting any region averages (the most reliable voxels had to sit in visual cortex, and did).
+  - The licensed video clips stayed in a private Kaggle dataset; only small numeric summaries left it.
+  - Each test of the real-brain transfer was compared against readouts trained on shuffled brain data.
 - **Long jobs on unreliable free hardware.** Runs resume, skip broken videos with a log, use both GPUs, rebuild results if one GPU process dies, and stop cleanly before Kaggle's 12-hour limit.
 
 ## Limitations
 
-- **Not a dopamine measurement.** fMRI tracks blood flow, and TRIBE's released model covers only the cortex. The valuation network is a cortical stand-in for reward signals.
+- **Not a dopamine measurement.** fMRI tracks blood flow. TRIBE's released model covers only the cortex; the real-fMRI analysis adds the nucleus accumbens, but from 10 people watching everyday clips, not social-media videos.
 - **Average viewer.** TRIBE predicts a typical brain, not a specific audience.
 - **Predicted, not measured.** These are an AI model's guesses about brain activity, not scans.
 - **One platform, one outcome.** Snapchat videos, 5-second retention. Generalisation is untested.
@@ -152,22 +181,26 @@ TRIBE only predicts the cortex, but the reward signal that forecast YouTube enga
 ## Tech stack
 
 - **Languages and libraries:** Python, PyTorch, Hugging Face Transformers, scikit-learn, pandas, matplotlib.
-- **Models:** Meta TRIBE v2 (V-JEPA 2, Wav2Vec-BERT 2.0, Llama 3.2-3B, WhisperX) and AST (AudioSet).
+- **Models:** Meta TRIBE v2 (V-JEPA 2, Wav2Vec-BERT 2.0, Llama 3.2-3B, WhisperX), AST (AudioSet), CLIP, Tesseract OCR.
+- **Neuroimaging:** OpenNeuro (BOLD Moments Dataset), nibabel, TemplateFlow / Harvard-Oxford atlas.
 - **Infrastructure:** GitHub Actions; Kaggle, Google Colab and Modal for GPU compute.
 
 ## Next steps
 
-- **A second dataset** (SMP-Video, a different platform with creator IDs), to test generalisation.
-- **Second-by-second hook analysis:** which moment of the opening matters?
-- **Which scene labels matter:** turn run 4's CLIP scene probabilities into an interpretable "what hooks people" table.
-- **Brain recordings on short-form video:** the natural next study, e.g. EEG or fMRI on SnapUGC openings through a university lab.
+- **A second dataset** (SMP-Video, a different platform with creator IDs), to test whether these patterns generalise beyond Snapchat.
+- **Brain recordings on short-form video:** EEG or fMRI on SnapUGC openings through a university lab, the clean test of "reward response → engagement".
+- **A demo:** upload a clip, get a hook score and a second-by-second explanation.
 
 ## Suggested page layout
 
 1. **Hero:** the one-line question, the result callout above, and a GitHub button.
 2. **The idea:** neuroforecasting in two sentences, with the Tong et al. citation.
 3. **How it works:** the five steps as a diagram (the README's mermaid chart can be reused).
-4. **Results:** `docs/results/run3_snapugc_ecr.png`, the stress-test list, then `docs/results/run3_audio_comparison.png` for "brain vs its inputs".
+4. **Results:**
+   - `docs/results/run3_snapugc_ecr.png` and the stress-test list;
+   - `docs/results/run4_recognition_comparison.png` for "brain vs its inputs";
+   - `analysis/hook_anatomy/what_hooks_people.png` (the most shareable chart);
+   - the real-brain table.
 5. **What I built / problems solved:** these show judgement and debugging, which is what reviewers look for.
 6. **Limitations and ethics.**
 7. **Links:** GitHub, the Kaggle notebook, the pre-registration, references.

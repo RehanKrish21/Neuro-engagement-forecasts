@@ -84,6 +84,17 @@ TRIBE's language input only covers *spoken* words, and its video model (V-JEPA 2
 
 **The pre-registered result with 1,340 videos** (descriptive; the test itself closed at run 3): gain +0.10 [0.07, 0.14], permutation p = 0.005, 10/10 fold splits. On run 4's 359 new videos alone the gain is +0.05 [−0.01, 0.11]: positive, but not conclusive by itself. Per batch of new videos the gain was +0.16, +0.09 and +0.05 ([by batch](docs/results/run4_by_batch.csv)). That spread mostly tracks how well metadata happened to do in each batch (0.10, 0.26, 0.24); brain features stayed at 0.26–0.32. The pooled estimate is the one to quote. The brain features' edge over metadata is real but modest.
 
+### Anatomy of the hook: what goes with viewers staying? (exploratory, 1,340 videos)
+
+![What hooks people](analysis/hook_anatomy/what_hooks_people.png)
+
+- **Openings that hold viewers:** meme-style images (+22 percentage points of viewers staying, top vs bottom quarter), **text on screen** (+11 to +16), sports (+14), a **loud first second** (+11), early speech, laughter, visual change.
+- **Openings that lose viewers:** **silence in the first 2 s** (−12), a slow start to speech (−10), face close-ups (−9), dark or scenic shots, singing, dancing.
+- **Holding the rest constant,** text on screen, meme-style images, sports and visual change still help, and singing, dancing and early silence still hurt.
+- **Second by second** ([figure](analysis/hook_anatomy/per_second.png)): a lower predicted valuation (medial prefrontal) response from the *second* second on goes with a better hook (−0.17 to −0.20). But second-by-second brain detail predicts no better than the opening's average.
+
+Associations, not causes; details in [analysis/hook_anatomy](analysis/hook_anatomy/).
+
 ### Real brain data: reward responses to short clips
 
 TRIBE only predicts the cortex, but the classic neuroforecasting signal for video engagement comes from the **nucleus accumbens**, a deep reward region. Using public fMRI from the [BOLD Moments Dataset](https://doi.org/10.18112/openneuro.ds005165.v1.0.4) (10 people, 1,102 three-second clips, CC0), I measured *real* responses in reward, salience and valuation regions, learned to predict them from a clip's images, and applied those predictions to the Snapchat videos ([full analysis](analysis/bold_moments/)).
@@ -161,10 +172,9 @@ What this does and doesn't show:
 </details>
 
 ### Next
-- **Which scene labels matter?** Faces, text-heavy frames, food…: an interpretable "what hooks people" table from run 4's saved features (no GPU needed).
-- **A second dataset** (e.g. SMP-Video), to see whether brain, video, CLIP and sound features generalise beyond Snapchat.
-- **Per-second hook features:** which second of the opening does the work?
-- **Brain data on short-form video itself:** the real-brain transfer above is limited by the scanner clips being everyday events, not social-media videos.
+- **A second dataset** (e.g. SMP-Video), to see whether the hook patterns and the brain/video/sound results generalise beyond Snapchat.
+- **Brain recordings on short-form video itself** (EEG or fMRI through a university lab): the clean test of "reward response → engagement".
+- **A demo:** upload a clip, get a hook score and a second-by-second explanation.
 
 Every run's held-out predictions are in [docs/results/](docs/results/) for anyone to re-check.
 
@@ -220,7 +230,7 @@ flowchart LR
 git clone https://github.com/RehanKrish21/Neuro-engagement-forecasts.git
 cd Neuro-engagement-forecasts
 pip install -e ".[test]"
-pytest -q                                 # 66 tests
+pytest -q                                 # 68 tests
 neuroengage demo --out results/demo       # synthetic data with planted signal
 neuroengage demo --null --out results/null  # control: no signal → no gain
 neuroengage demo --snapugc --out results/snap  # per-video scores, SnapUGC-shaped
@@ -355,6 +365,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Real fMRI reward/salience responses to short clips (BOLD Moments): reliability + content readout
 - [x] Apply the real-brain readouts to SnapUGC and test against ECR
 - [ ] Multi-task fine-tune: engagement head on TRIBE's latent space, keeping the brain-prediction loss as a regularizer
+- [x] Anatomy of the hook: interpretable features + second-by-second analysis
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 
 ## Project layout
@@ -377,7 +388,9 @@ src/neuroengage/
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
-tests/              66 tests, including signal-recovery and null-control checks
+analysis/bold_moments/         real fMRI (BOLD Moments): reward/salience readouts -> SnapUGC
+analysis/hook_anatomy/         what goes with a better hook; second-by-second analysis
+tests/              68 tests, including signal-recovery and null-control checks
 ```
 
 ## References
