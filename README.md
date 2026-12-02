@@ -172,7 +172,7 @@ What this does and doesn't show:
 </details>
 
 ### Next
-- **A second dataset** (e.g. SMP-Video), to see whether the hook patterns and the brain/video/sound results generalise beyond Snapchat.
+- **Second dataset, in progress: [SMP-Video](https://huggingface.co/datasets/smpchallenge/SMP-Video)** (4,000 TikTok videos with creator statistics). Does a video's opening predict its *popularity* beyond the creator's follower count, on creators the model never saw? And do the SnapUGC hook findings replicate? [Pre-registered](docs/preregistration_smpvideo.md) before any run; notebook: `notebooks/kaggle_smpvideo.ipynb`.
 - **Brain recordings on short-form video itself** (EEG or fMRI through a university lab): the clean test of "reward response → engagement".
 - **A demo:** upload a clip, get a hook score and a second-by-second explanation.
 
@@ -230,7 +230,7 @@ flowchart LR
 git clone https://github.com/RehanKrish21/Neuro-engagement-forecasts.git
 cd Neuro-engagement-forecasts
 pip install -e ".[test]"
-pytest -q                                 # 68 tests
+pytest -q                                 # 71 tests
 neuroengage demo --out results/demo       # synthetic data with planted signal
 neuroengage demo --null --out results/null  # control: no signal → no gain
 neuroengage demo --snapugc --out results/snap  # per-video scores, SnapUGC-shaped
@@ -380,6 +380,7 @@ src/neuroengage/
   pipeline.py       end-to-end train/evaluate → report.md + figure + models
   sensitivity.py    permutation test, repeated CV, flexible-duration baseline, video-source checks
   snapugc.py        SnapUGC label loader + stratified subsampling → manifest
+  smpvideo.py       SMP-Video (TikTok) loader, creator-aware baseline, fetch + cut openings from the Hub
   audio.py          sound features: loudness/silence/onsets/beat + AudioSet tags & embedding (AST)
   recognition.py    content in words: CLIP scene labels/embeddings, on-screen text (OCR), title meaning
   parallel.py       one extraction worker per GPU, progress/ETA, merge
@@ -387,10 +388,11 @@ src/neuroengage/
   cli.py            neuroengage {demo, extract, audio-extract, recognition-extract, merge-shards, timeseries-from-preds, train, train-scores, snapugc-download, snapugc-prepare, score}
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
+notebooks/kaggle_smpvideo.ipynb Kaggle: second dataset (TikTok popularity, creator-held-out)
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
 analysis/bold_moments/         real fMRI (BOLD Moments): reward/salience readouts -> SnapUGC
 analysis/hook_anatomy/         what goes with a better hook; second-by-second analysis
-tests/              68 tests, including signal-recovery and null-control checks
+tests/              71 tests, including signal-recovery and null-control checks
 ```
 
 ## References

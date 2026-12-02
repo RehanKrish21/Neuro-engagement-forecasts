@@ -1,4 +1,4 @@
-"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,embed-clips,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,score}``."""
+"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,embed-clips,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,smp-prepare,smp-fetch,score}``."""
 
 from __future__ import annotations
 
@@ -152,6 +152,30 @@ def _embed_clips(args) -> None:
     table = embed_clips(args.videos, Recognizer(args.model, device=args.device), args.out,
                         hook_seconds=args.seconds, workers=args.workers or None)
     print(f"Wrote {args.out}: {len(table)} clips, {table['n_frames'].mean():.1f} frames each on average")
+
+
+def _smp_prepare(args) -> None:
+    from .smpvideo import build_manifest, load_split
+    from .snapugc import done_ids
+
+    table = load_split(args.split)
+    manifest = build_manifest(table, args.videos_dir, n=args.n or None, seed=args.seed,
+                              include_ids=done_ids(args.done_dir) if args.done_dir else None)
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    manifest.to_csv(args.out, index=False)
+    print(f"SMP-Video {args.split}: {len(table)} labelled videos from {table['uid'].nunique()} creators; "
+          f"manifest of {len(manifest)} -> {args.out}")
+
+
+def _smp_fetch(args) -> None:
+    from .smpvideo import fetch_openings
+
+    manifest = pd.read_csv(args.manifest, dtype={"video_id": str, "uid": str})
+    if args.limit:
+        manifest = manifest.head(args.limit)
+    log = fetch_openings(manifest, seconds=args.seconds, workers=args.workers)
+    log.to_csv(Path(args.manifest).with_name("fetch_log.csv"), index=False)
+    print(log["status"].value_counts().to_string())
 
 
 def _sources(spec: str):
@@ -397,6 +421,22 @@ def main(argv: list[str] | None = None) -> None:
     ec.add_argument("--device", default="auto")
     ec.add_argument("--workers", type=int, default=0)
     ec.set_defaults(func=_embed_clips)
+
+    sp_ = sub.add_parser("smp-prepare", help="SMP-Video manifest: labels, creator stats, metadata baseline")
+    sp_.add_argument("--split", default="train", choices=["train", "test"])
+    sp_.add_argument("--videos-dir", required=True, help="Where the video openings will be written")
+    sp_.add_argument("--out", required=True)
+    sp_.add_argument("--n", type=int, default=0, help="Total videos (0 = all); stratified across popularity")
+    sp_.add_argument("--seed", type=int, default=0)
+    sp_.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: always include them")
+    sp_.set_defaults(func=_smp_prepare)
+
+    sf = sub.add_parser("smp-fetch", help="Download SMP-Video files and keep only their opening seconds")
+    sf.add_argument("--manifest", required=True)
+    sf.add_argument("--seconds", type=float, default=10.0)
+    sf.add_argument("--workers", type=int, default=8)
+    sf.add_argument("--limit", type=int, default=0)
+    sf.set_defaults(func=_smp_fetch)
 
     mg = sub.add_parser("merge-shards", help="Combine sharded extract outputs")
     mg.add_argument("--out", default="work")
