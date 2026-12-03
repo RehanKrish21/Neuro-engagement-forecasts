@@ -28,8 +28,24 @@ The worry was that sampling evenly across ECR levels over-represents extreme vid
 
 The real sampling distortion was run 1, which could only use videos whose links still worked. That is documented in the preregistration and was removed by the mirror from run 2 on.
 
-## Still to do
+## 3. Locked confirmation of the exploratory claims (set up, not yet run)
 
-- **3.** Locked confirmation of the exploratory claims on data not yet analysed. SnapUGC's public validation file has no labels, so this uses SMP-Video and fresh SnapUGC train videos.
-- **4.** Equal-footing model comparison: the same model and tuning for every feature set, plus vertex-level TRIBE.
-- **5.** TRIBE's accuracy on real brain responses to short clips (BOLD Moments).
+The exploratory models were **frozen before any confirmation data exists**: `frozen_models.joblib`, SHA-256 in `frozen_models.sha256`, made by `freeze_models.py`. The claims and decision rules are in [docs/confirmation_claims.md](../../docs/confirmation_claims.md). They will be applied, unchanged, to 600 SnapUGC videos never used before (Tier A needs no GPU), and the SMP-Video replication covers a second platform.
+
+## 4. Are the model comparisons on equal footing? Yes.
+
+`equal_footing.py`, 1,331 videos, pooled out-of-fold Spearman with ECR:
+
+| Variant | baseline (3) | brain (98) | scene labels (33) | CLIP image (1,057) | AST audio (1,536) |
+|---|---|---|---|---|---|
+| As reported | 0.22 | 0.29 | 0.36 | 0.52 | 0.41 |
+| Same ridge, same wide alpha grid for every set | 0.22 | 0.29 | 0.36 | 0.52 | 0.41 |
+| Dimension-matched (98 principal components, fitted inside training folds) | 0.22 | 0.29 | 0.36 | 0.51 | 0.40 |
+
+**The gap between the AI features and the brain features is not about model choice or feature count.**
+
+**Still open:** a vertex-level TRIBE set, using all 20,484 predicted points rather than my 98-number network summary. It needs the saved TRIBE prediction files (a Kaggle CPU session), and it would show whether the summary or TRIBE itself loses the information.
+
+## 5. TRIBE's accuracy on real brain responses to short clips (in progress)
+
+`analysis/bold_moments/05_fsaverage_test_responses.py` (real responses, done here) and `notebooks/kaggle_bmd_tribe.ipynb` (TRIBE on the 102 test clips, GPU) → `06_tribe_validation.py`.

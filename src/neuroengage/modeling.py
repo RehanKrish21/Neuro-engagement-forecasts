@@ -32,6 +32,14 @@ def make_model(kind: str = "ridge", seed: int = 0) -> RegressorMixin:
         return make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-2, 4, 25)))
     if kind == "ridge_wide":  # thousands of features, few videos: allow much stronger shrinkage
         return make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(0, 8, 33)))
+    if kind == "ridge_full":  # one grid wide enough for every feature set (equal-footing comparisons)
+        return make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-3, 8, 45)))
+    if kind.startswith("pca") and kind.endswith("_ridge"):  # e.g. "pca98_ridge": dimension-matched
+        from sklearn.decomposition import PCA
+
+        k = int(kind[3:-6])
+        return make_pipeline(StandardScaler(), PCA(n_components=k, random_state=seed),
+                             RidgeCV(alphas=np.logspace(-3, 8, 45)))
     if kind == "hgb":
         return HistGradientBoostingRegressor(
             max_iter=300,
@@ -41,7 +49,7 @@ def make_model(kind: str = "ridge", seed: int = 0) -> RegressorMixin:
             l2_regularization=1.0,
             random_state=seed,
         )
-    raise ValueError(f"Unknown model kind {kind!r} (use 'ridge' or 'hgb')")
+    raise ValueError(f"Unknown model kind {kind!r} (use 'ridge', 'ridge_wide', 'ridge_full', 'pca<k>_ridge' or 'hgb')")
 
 
 def creator_normalize(
