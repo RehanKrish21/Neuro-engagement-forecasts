@@ -31,11 +31,18 @@ logger = logging.getLogger(__name__)
 
 REPO = "smpchallenge/SMP-Video"
 OPENING_SECONDS = 10
+# Primary baseline. The creator's total likes ("likes"/"heart" count) is NOT in it: that count
+# includes this video's own likes, so for creators with few videos it partly *is* the outcome
+# (target leakage). Followers stay as audience size, but a viral video can bring followers too,
+# so CREATOR_FREE_COLS gives a stricter baseline without any creator statistics.
 BASELINE_COLS = [
-    "log_followers", "log_user_likes", "log_user_videos", "log_following",
+    "log_followers", "log_user_videos", "log_following",
     "duration_s", "n_hashtags", "caption_chars", "original_sound", "post_hour", "post_weekday",
     "video_height", "is_english",
 ]
+CREATOR_FREE_COLS = [c for c in BASELINE_COLS if c not in ("log_followers", "log_user_videos", "log_following")]
+LEAKY_COLS = ["log_user_likes"]
+ORIGINAL_PREREG_COLS = ["log_followers", "log_user_likes", *BASELINE_COLS[1:]]   # as registered on 2026-12-02
 
 
 def _read_jsonl(path: str | Path) -> pd.DataFrame:
@@ -81,7 +88,7 @@ def features_from_tables(meta: pd.DataFrame, users: pd.DataFrame, posts: pd.Data
     })
     # creator stats can be missing; fill with the median so models still run (flagged)
     out["user_stats_missing"] = out["log_followers"].isna().astype(float)
-    for c in BASELINE_COLS:
+    for c in BASELINE_COLS + LEAKY_COLS:
         out[c] = out[c].fillna(out[c].median())
     return out
 

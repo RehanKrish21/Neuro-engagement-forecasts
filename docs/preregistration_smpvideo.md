@@ -16,7 +16,7 @@ Written 2026-12-02, **before any SMP-Video video, feature or result was seen**. 
 
 ## Models (fixed)
 
-- `baseline`: ridge on:
+- `baseline`: ridge on (see the log below: total likes were removed on 2026-12-03 as target leakage):
   - the creator's log followers, log total likes, log video count and log following;
   - video length, number of hashtags, caption length, "original sound" vs a music track;
   - posting hour and weekday, video height, and English vs not.
@@ -72,3 +72,9 @@ Each feature of the opening is correlated (Spearman) with popularity across all 
 ## Log
 
 - 2026-12-02: written before any run.
+- **2026-12-03, deviation: the baseline drops the creator's total likes.** This was noticed after the first, interim run (317 videos), which is below the pre-registered analysis point.
+  - **The leak:** `user_likes_count` (and the identical `user_heart_count`) is the creator's *total* likes, so it includes the likes of the video being predicted. Most creators here have one or a few videos, so for a successful video this count partly *is* the outcome. In the interim run it dominated the baseline model (standardised coefficient 2.6, next largest 0.8).
+  - **New primary baseline:** the list above without `log_user_likes` (`neuroengage.smpvideo.BASELINE_COLS`).
+  - **Also reported:** the baseline as first registered (`ORIGINAL_PREREG_COLS`), and a stricter baseline without any creator statistics (`CREATOR_FREE_COLS`), since follower counts can also be raised by the video itself.
+  - **Unchanged:** the decision rule, models, folds and the 17 directional predictions.
+  - **Why:** the reason is leakage, not the interim numbers. In the interim run, brain features did not help against the original baseline; the corrected baseline had not yet been run when this change was made.
