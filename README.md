@@ -56,7 +56,7 @@ TRIBE builds its brain predictions from three AI models' features. Those raw fea
 | Hand-crafted sound features (loudness, beats, silence, tags) | 0.22 [0.15, 0.28] |
 
 - **No: TRIBE's predicted brain activity doesn't beat the AI features it's computed from.** It trails them by 0.10 [0.04, 0.16], and averaging brain with raw adds nothing (+0.00 [−0.03, 0.04]). The best predictor of the 5-second hook is **what the video looks like** (V-JEPA 2), plus **what it sounds like** (AST).
-- **Sound matters, and a sound model catches it best.** A general-audio model (AST) predicts the hook better than TRIBE's speech model, and adds to video: 0.47 → 0.52. Hand-picked sound measures (loudness, beat, silence) carry little.
+- **Sound matters, and a sound model catches it best.** A general-audio model (AST) predicts the hook better than TRIBE's speech model, and added to video here: 0.47 → 0.52. Hand-picked sound measures (loudness, beat, silence) carry little. *That gain did not replicate in the locked confirmation below: on fresh videos, sound added nothing to the image model.*
 - **What the brain step buys is compression and interpretability.** It turns ~22,000 opaque numbers into 98 named, brain-network-level features (or 28) that keep most of the signal. That is why it's the pre-registered test: a claim about the *brain*, not about AI embeddings.
 - **Which networks?** Coefficients are small and spread out, so read them as hints. The strongest are valuation (mPFC: a *lower* predicted response in the hook goes with better retention) and attention networks (more dorsal-attention variability, a stronger ventral-attention response). See [run3_report.md](docs/results/run3_report.md#largest-standardized-coefficients-ecr-baselinebrain-ridge).
 
@@ -78,11 +78,27 @@ TRIBE's language input only covers *spoken* words, and its video model (V-JEPA 2
 | **CLIP image embedding** (a vision model trained with captions) | **0.51 [0.46, 0.55]** | **68%** |
 | 50/50 average of V-JEPA 2 and CLIP | **0.53 [0.49, 0.57]** | **69%** |
 
-- **Words themselves don't predict the hook.** That holds for spoken words, on-screen text and titles. Even on the 842 videos that contain speech, spoken-language features (0.23) and the predicted language network (0.20) score no better than metadata (0.22) ([speech-only table](docs/results/run4_speech_only_metrics.csv)).
+- **Spoken words don't predict the hook, and on-screen text and titles add little.** *The locked confirmation below found titles are a partial exception: title meaning beat a weak metadata baseline on fresh videos.* Even on the 842 videos that contain speech, spoken-language features (0.23) and the predicted language network (0.20) score no better than metadata (0.22) ([speech-only table](docs/results/run4_speech_only_metrics.csv)).
 - **Recognising *what is shown*, in the vocabulary of language, does.** CLIP learned to see by matching images to their captions. It beats V-JEPA 2, which learned from video alone (0.51 vs 0.46), and the two add up (0.53). Just 33 plain-language scene probabilities (0.34) beat the 98 brain features (0.29), and combining them gives 0.41.
-- **Best predictor so far** (post hoc, [table](docs/results/run4_posthoc_combinations.csv)): averaging the V-JEPA 2, CLIP and AudioSet sound models gives **ρ = 0.56 [0.52, 0.60], 70% of pairs right**. Adding brain features on top doesn't help.
+- **Best predictor so far** (post hoc, [table](docs/results/run4_posthoc_combinations.csv)): averaging the V-JEPA 2, CLIP and AudioSet sound models gives **ρ = 0.56 [0.52, 0.60], 70% of pairs right**. Adding brain features on top doesn't help. *Confirmed number: a CLIP model frozen in advance reaches **0.54** on 595 never-used videos.*
 
 **The pre-registered result with 1,340 videos** (descriptive; the test itself closed at run 3): gain +0.10 [0.07, 0.14], permutation p = 0.005, 10/10 fold splits. On run 4's 359 new videos alone the gain is +0.05 [−0.01, 0.11]: positive, but not conclusive by itself. Per batch of new videos the gain was +0.16, +0.09 and +0.05 ([by batch](docs/results/run4_by_batch.csv)). That spread mostly tracks how well metadata happened to do in each batch (0.10, 0.26, 0.24); brain features stayed at 0.26–0.32. The pooled estimate is the one to quote. The brain features' edge over metadata is real but modest.
+
+### Locked confirmation on 595 never-used videos
+
+The findings above were exploratory. Before any new data existed, I froze the trained models (with a SHA-256 checksum) and wrote down [the claims and how each would count as confirmed or refuted](docs/confirmation_claims.md). Then they were applied, unchanged, to 595 SnapUGC videos never used before ([report](docs/results/confirmation/confirmation_report.md)):
+
+| Claim (from runs 3–4) | Verdict | On 595 fresh videos |
+|---|---|---|
+| CLIP image model beats metadata | ✅ **confirmed** | CLIP **0.54** vs metadata 0.13; gain +0.41 [0.32, 0.50] |
+| 33 scene labels beat metadata | ✅ **confirmed** | 0.39; gain +0.26 [0.16, 0.36] |
+| The hook directions (meme, text on screen, loud start, early silence…) hold | ✅ **confirmed** | **15 of 17** as predicted (sign test p = 0.001) |
+| Sound adds to vision | ⚪ inconclusive | averaging in sound: −0.01 [−0.05, +0.02] |
+| Words add nothing beyond metadata | ❌ **refuted** | title meaning +0.10 [0.02, 0.18]; on-screen text +0.08 [−0.03, 0.17] |
+
+- **The core findings hold on genuinely new data:** what the opening *shows* (CLIP, scene labels) predicts the hook, and the "what hooks people" pattern replicates.
+- **Two claims didn't survive:** sound did not add to vision on fresh videos, and titles do carry some signal.
+- **The brain claims** (Tier B) need TRIBE runs on these videos.
 
 ### Anatomy of the hook: what goes with viewers staying? (exploratory, 1,340 videos)
 

@@ -6,9 +6,9 @@ GitHub: https://github.com/RehanKrish21/Neuro-engagement-forecasts
 
 > **Results in brief:**
 > 1. **Brain responses predicted by Meta's TRIBE v2 forecast the hook.** In a pre-registered, independently reviewed test on Snapchat videos, they added significant predictive value beyond metadata for whether viewers stay past the first 5 seconds (gain +0.11 in rank correlation, 95% CI 0.07–0.16; permutation p = 0.005).
-> 2. **The AI features TRIBE is built on predict even better:** video, image–caption and sound models reach ρ = 0.56. The brain layer's value is **interpretability**, not extra accuracy.
+> 2. **The AI features TRIBE is built on predict even better.** A CLIP image model frozen in advance reaches ρ = 0.54 on 595 never-used videos (metadata: 0.13). The brain layer's value is **interpretability**, not extra accuracy.
 > 3. **Real brain data adds a signal the AI brain model can't:** a reward-region response learned from real fMRI forecasts the hook too, but in the opposite direction to the classic YouTube finding, and mostly through content.
-> 4. **What hooks people:** meme-style images, text on screen, a loud first second and early speech hold viewers. Silence, face close-ups and scenic shots lose them.
+> 4. **What hooks people:** meme-style images, text on screen, a loud first second and early speech hold viewers. Silence, face close-ups and scenic shots lose them. 15 of 17 of these directions replicated on fresh videos.
 
 ## The idea
 
@@ -88,7 +88,7 @@ The test is scored only on the 846 videos that weren't used to form the hypothes
 | CLIP image embedding (a vision model trained with captions) | 0.51 |
 | **V-JEPA 2 + CLIP + AudioSet sound model, averaged** | **0.56** (70% of pairs right) |
 
-- **Words themselves don't predict the hook.** Spoken words, on-screen captions and titles add nothing beyond metadata. This holds even on the 842 videos that contain speech, where spoken-language features (0.23) and the predicted language network (0.20) score about the same as metadata (0.22).
+- **Spoken words don't predict the hook.** Even on the 842 videos that contain speech, spoken-language features (0.23) and the predicted language network (0.20) score about the same as metadata (0.22). On-screen text and titles add little, though titles carried a modest signal in the locked confirmation (below).
 - **Seeing *what is shown* through human concepts does.** The two video models learned differently:
   - **V-JEPA 2** learned from video alone, by predicting hidden parts of clips. It groups images by how things look and move.
   - **CLIP** learned from 400 million images paired with their captions, so it groups images by the concepts people have names for: a face, food, a pet, a meme.
@@ -122,6 +122,20 @@ Every interpretable feature of the first 5 seconds (what's shown, text on screen
 - **Holding everything else constant,** text on screen, meme-style images, sports and visual change still help, and singing, dancing and early silence still hurt.
 - **In one line:** loud, wordy, meme-like, action openings hold viewers; quiet, slow, scenic or performance openings lose them.
 - **Second by second:** a lower predicted valuation (medial prefrontal) response from the *second* second on goes with a better hook. But timing detail predicts no better than the opening's average, partly because predicted brain responses are blurred in time.
+
+### Locked confirmation: do the exploratory findings hold on new videos?
+
+The run-4 findings were found by looking, so I froze the trained models before any new data existed (SHA-256 recorded) and wrote down in advance what would confirm or refute each claim. Then I applied them, unchanged, to **595 Snapchat videos never used before**:
+
+| Claim (from runs 3–4) | Verdict | On 595 fresh videos |
+|---|---|---|
+| CLIP image model beats metadata | ✅ **confirmed** | CLIP **0.54** vs metadata 0.13; gain +0.41 [0.32, 0.50] |
+| 33 scene labels beat metadata | ✅ **confirmed** | 0.39; gain +0.26 [0.16, 0.36] |
+| The hook directions (meme, text on screen, loud start, early silence…) hold | ✅ **confirmed** | **15 of 17** as predicted (sign test p = 0.001) |
+| Sound adds to vision | ⚪ inconclusive | averaging in sound: −0.01 [−0.05, +0.02] |
+| Words add nothing beyond metadata | ❌ **refuted** | title meaning +0.10 [0.02, 0.18]; on-screen text +0.08 [−0.03, 0.17] |
+
+**Bottom line:** what the opening *shows* predicts the hook, and the "what hooks people" pattern replicates. Two claims didn't survive: sound adding to vision, and titles adding nothing. Reporting the misses alongside the hits is what makes the hits believable.
 
 ### Real brain data: does a reward-region response predict the hook?
 

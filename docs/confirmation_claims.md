@@ -48,3 +48,21 @@ Anything between "confirmed" and "refuted" is reported as **inconclusive**.
 - **Creator fingerprinting:** not a concern. Holding out look-alike groups changes every feature set by ≤ 0.03.
 - **Stratified sampling:** proportional, so correlations are not inflated.
 - **Equal footing:** the same model for every set changes nothing, and matching CLIP to 98 dimensions moves it only from 0.52 to 0.51.
+
+## Results, Tier A (2026-12-04)
+
+595 of the 600 sampled videos had every feature. The frozen-model checksum was verified, and there was no overlap with earlier runs. Report: `docs/results/confirmation/confirmation_report.md`.
+
+| Claim (from runs 3–4) | Verdict | On 595 fresh videos |
+|---|---|---|
+| CLIP image model beats metadata | ✅ **confirmed** | CLIP **0.54** vs metadata 0.13; gain +0.41 [0.32, 0.50] |
+| 33 scene labels beat metadata | ✅ **confirmed** | 0.39; gain +0.26 [0.16, 0.36] |
+| The hook directions (meme, text on screen, loud start, early silence…) hold | ✅ **confirmed** | **15 of 17** as predicted (sign test p = 0.001) |
+| Sound adds to vision | ⚪ inconclusive | averaging in sound: −0.01 [−0.05, +0.02] |
+| Words add nothing beyond metadata | ❌ **refuted** | title meaning +0.10 [0.02, 0.18]; on-screen text +0.08 [−0.03, 0.17] |
+
+**Notes:**
+- Metadata was weaker on this sample (0.13) than in runs 3–4 (0.18–0.22), which makes beating it easier. A4 is refuted by the rule as written; the substantive reading is that title meaning carries a modest signal (ρ = 0.23).
+- AST alone scored 0.35 (0.40 in run 4).
+- The two directions that failed, indoor scenes and dancing, were near zero (ρ = +0.02 each).
+- Tier B (brain claims) awaits TRIBE runs on these videos.
