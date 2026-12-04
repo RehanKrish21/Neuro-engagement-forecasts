@@ -13,9 +13,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binomtest, rankdata, spearmanr
 
-from .modeling import pooled_metrics
+# scipy / scikit-learn are imported inside run_confirmation: Kaggle's notebook process has an
+# older numpy preloaded, so importing them there would crash; keep this module light to import.
 
 DATA = Path(__file__).parent / "data"
 FROZEN_PATH = DATA / "frozen_snapugc_models.joblib"
@@ -85,6 +85,10 @@ def _load_dir(d: str | Path) -> dict[str, dict]:
 def run_confirmation(manifest: pd.DataFrame, rec_dir: str | Path, aud_dir: str | Path,
                      frozen: dict | None = None, n_boot: int = 2000) -> dict:
     """Score claims A1-A5 on new videos. Returns tables and one verdict per claim."""
+    from scipy.stats import binomtest, rankdata, spearmanr
+
+    from .modeling import pooled_metrics
+
     frozen = frozen if frozen is not None else load_frozen()
     man = manifest.copy()
     man["video_id"] = man["video_id"].astype(str)

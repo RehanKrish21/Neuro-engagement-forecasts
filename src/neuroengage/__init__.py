@@ -10,4 +10,4 @@ __all__ = [
     "second_features",
     "video_features",
 ]
-__version__ = "0.16.0"
+__version__ = "0.16.1"
