@@ -1,4 +1,4 @@
-"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,embed-clips,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,smp-prepare,smp-fetch,score}``."""
+"""Command line: ``neuroengage {demo,extract,audio-extract,recognition-extract,embed-clips,merge-shards,timeseries-from-preds,train,train-scores,snapugc-download,snapugc-prepare,smp-prepare,smp-fetch,confirm-snapugc,score}``."""
 
 from __future__ import annotations
 
@@ -50,6 +50,9 @@ def _snapugc_prepare(args) -> None:
 
     overrides = {k: v for k, v in (("nawp", args.nawp_col), ("ecr", args.ecr_col)) if v}
     labels = load_labels(args.labels, id_col=args.id_col or None, target_cols=overrides)
+    excluded = _excluded(getattr(args, "exclude_ids", ""))
+    if excluded:
+        labels = labels[~labels["video_id"].isin(excluded)]
     manifest = build_manifest(labels, args.videos_dir, n=args.n, seed=args.seed,
                               include_ids=done_ids(args.done_dir))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -57,11 +60,42 @@ def _snapugc_prepare(args) -> None:
     print(f"Wrote {len(manifest)} videos to {args.out}")
 
 
+def _excluded(spec: str) -> set[str]:
+    """IDs never to sample: 'snapugc-used' (every video used in runs 1-4) or a file with one ID per line."""
+    if not spec:
+        return set()
+    if spec == "snapugc-used":
+        from .confirm import used_ids
+
+        return used_ids()
+    return {ln.strip() for ln in Path(spec).read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+
+
+def _confirm_snapugc(args) -> None:
+    from .confirm import report, run_confirmation
+
+    manifest = pd.read_csv(args.manifest, dtype={"video_id": str})
+    res = run_confirmation(manifest, args.recognition_dir, args.audio_dir, n_boot=args.n_boot)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "confirmation_report.md").write_text(report(res))
+    res["vs_metadata"].to_csv(out / "confirmation_vs_metadata.csv", index=False)
+    res["sound_adds"].to_csv(out / "confirmation_sound_adds.csv", index=False)
+    res["hook_directions"].to_csv(out / "confirmation_hook_directions.csv", index=False)
+    res["predictions"].to_csv(out / "confirmation_predictions.csv", index=False)
+    print(report(res))
+
+
 def _snapugc_download(args) -> None:
     from .snapugc import done_ids, download_videos, load_labels, sample_candidates
 
     Path(args.videos_dir).mkdir(parents=True, exist_ok=True)
     labels = load_labels(args.labels, id_col=args.id_col or None)
+    excluded = _excluded(getattr(args, "exclude_ids", ""))
+    if excluded:
+        before = len(labels)
+        labels = labels[~labels["video_id"].isin(excluded)]
+        print(f"Excluded {before - len(labels)} previously used videos")
     done = done_ids(args.done_dir) & set(labels["video_id"])
     need = max(args.n - len(done), 0)
     if done:
@@ -324,6 +358,7 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--ecr-col", default="", help="Override the ECR column name")
     sp.add_argument("--out", default="work/snapugc_manifest.csv")
     sp.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: always include them")
+    sp.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to include")
     sp.set_defaults(func=_snapugc_prepare)
 
     sd = sub.add_parser("snapugc-download", help="Download a stratified sample of SnapUGC videos")
@@ -335,6 +370,7 @@ def main(argv: list[str] | None = None) -> None:
     sd.add_argument("--seed", type=int, default=0)
     sd.add_argument("--id-col", default="")
     sd.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: skip those videos")
+    sd.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to sample")
     sd.add_argument("--redownload-done", action="store_true",
                     help="Also fetch video files for videos processed in earlier runs (for audio features)")
     sd.add_argument("--mirror", default="", choices=["", "tcm03"],
@@ -430,6 +466,14 @@ def main(argv: list[str] | None = None) -> None:
     sp_.add_argument("--seed", type=int, default=0)
     sp_.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: always include them")
     sp_.set_defaults(func=_smp_prepare)
+
+    cf = sub.add_parser("confirm-snapugc", help="Locked confirmation (Tier A): frozen models on never-used videos")
+    cf.add_argument("--manifest", required=True, help="CSV with video_id, path, ecr, title_n_words, has_description")
+    cf.add_argument("--recognition-dir", required=True)
+    cf.add_argument("--audio-dir", required=True)
+    cf.add_argument("--n-boot", type=int, default=2000)
+    cf.add_argument("--out", required=True)
+    cf.set_defaults(func=_confirm_snapugc)
 
     sf = sub.add_parser("smp-fetch", help="Download SMP-Video files and keep only their opening seconds")
     sf.add_argument("--manifest", required=True)

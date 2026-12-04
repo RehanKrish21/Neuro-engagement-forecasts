@@ -15,6 +15,7 @@ Written 2026-12-03, **before any confirmation data exists**. Most findings after
 - **New videos:** **600 new SnapUGC training videos**, none of them among the 1,500 in run 4's manifest (which includes every earlier run). They are sampled proportionally across ECR deciles with **seed 7**, downloaded through the same official-link-then-mirror route, and their features come from the same `recognition-extract` and `audio-extract` code.
 - **Duration:** with no TRIBE run, length comes from the video file (`ffprobe`), not TRIBE's trimmed rows. The two differ by under a second.
 - **Analysed once.** All claims are reported whatever they show.
+- **How:** `notebooks/kaggle_snapugc_confirm.ipynb` (CPU only), which runs `neuroengage confirm-snapugc`. It refuses a model file whose SHA-256 differs, and any video in `neuroengage/data/snapugc_used_ids.txt` (all 1,500 videos of runs 1–4).
 
 ## Claims and decision rules
 

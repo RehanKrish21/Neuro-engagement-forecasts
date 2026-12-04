@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 
+from neuroengage.confirm import build_features
 from neuroengage.features import video_features
 from neuroengage.modeling import make_model
 
@@ -37,19 +38,7 @@ RECIPES = {
 }
 
 
-def build(recipe: dict, row_rec: dict, row_aud: dict, row_man: pd.Series, row_brain: pd.Series | None) -> np.ndarray:
-    parts = []
-    for c in recipe.get("manifest", []):
-        parts.append([float(row_man[c])])
-    for k in recipe.get("rec_keys", []):
-        parts.append(np.ravel(row_rec[k]))
-    for pre in recipe.get("rec_prefix", []):
-        parts.append([float(row_rec[k]) for k in sorted(row_rec) if k.startswith(pre)])
-    for k in recipe.get("aud_keys", []):
-        parts.append(np.ravel(row_aud[k]))
-    if recipe.get("brain"):
-        parts.append(row_brain.to_numpy(float))
-    return np.concatenate([np.asarray(p, float) for p in parts])
+build = build_features  # one implementation, shared with neuroengage.confirm
 
 
 def main() -> None:

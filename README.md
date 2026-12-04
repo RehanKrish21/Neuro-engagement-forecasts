@@ -230,7 +230,7 @@ flowchart LR
 git clone https://github.com/RehanKrish21/Neuro-engagement-forecasts.git
 cd Neuro-engagement-forecasts
 pip install -e ".[test]"
-pytest -q                                 # 71 tests
+pytest -q                                 # 76 tests
 neuroengage demo --out results/demo       # synthetic data with planted signal
 neuroengage demo --null --out results/null  # control: no signal → no gain
 neuroengage demo --snapugc --out results/snap  # per-video scores, SnapUGC-shaped
@@ -380,6 +380,8 @@ src/neuroengage/
   pipeline.py       end-to-end train/evaluate → report.md + figure + models
   sensitivity.py    permutation test, repeated CV, flexible-duration baseline, video-source checks
   snapugc.py        SnapUGC label loader + stratified subsampling → manifest
+  confirm.py        locked confirmation: frozen models (SHA-256 checked) applied to never-used videos
+  packing.py        pack run outputs into a few archives (Kaggle attachments) and unpack them
   smpvideo.py       SMP-Video (TikTok) loader, creator-aware baseline, fetch + cut openings from the Hub
   audio.py          sound features: loudness/silence/onsets/beat + AudioSet tags & embedding (AST)
   recognition.py    content in words: CLIP scene labels/embeddings, on-screen text (OCR), title meaning
@@ -389,10 +391,12 @@ src/neuroengage/
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
 notebooks/kaggle_smpvideo.ipynb Kaggle: second dataset (TikTok popularity, creator-held-out)
+notebooks/kaggle_snapugc_confirm.ipynb  Kaggle (CPU): locked confirmation on 600 never-used SnapUGC videos
+notebooks/kaggle_bmd_tribe.ipynb       Kaggle (GPU): TRIBE on BOLD Moments test clips (validation vs real fMRI)
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
 analysis/bold_moments/         real fMRI (BOLD Moments): reward/salience readouts -> SnapUGC
 analysis/hook_anatomy/         what goes with a better hook; second-by-second analysis
-tests/              71 tests, including signal-recovery and null-control checks
+tests/              76 tests, including signal-recovery and null-control checks
 ```
 
 ## References
