@@ -1,0 +1,3 @@
+variant,"median r, reliable vertices","median r / ceiling, reliable",share of reliable vertices with r > 0,clip identification top-1 (chance 1%),median rank of the right clip (of 101)
+asis,0.42085773,0.5581161,0.9135411959632475,0.21782178217821782,5.0
+muted,0.46805802,0.62726456,0.9326705829191143,0.16831683168316833,5.0

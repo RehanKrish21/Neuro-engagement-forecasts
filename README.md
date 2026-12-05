@@ -100,6 +100,14 @@ The findings above were exploratory. Before any new data existed, I froze the tr
 - **Two claims didn't survive:** sound did not add to vision on fresh videos, and titles do carry some signal.
 - **The brain claims** (Tier B) need TRIBE runs on these videos.
 
+### Is TRIBE accurate on short clips? Yes
+
+TRIBE was trained on lab-style movie watching. I ran it on 102 three-second clips for which 10 people's real brain responses are public (BOLD Moments).
+- **Accuracy:** where the cortex responds reliably, TRIBE predicts at about **60% of the best achievable accuracy**, given the noise in the real data.
+- **Clip identification:** it **picks the right clip out of 101** from its predicted brain pattern **17–22% of the time** (chance: 1%).
+
+So the brain features' modest showing for the hook isn't because TRIBE breaks down on short videos ([details](analysis/bold_moments/README.md#step-5-is-tribe-accurate-on-short-clips-yes-2026-12-05)).
+
 ### Anatomy of the hook: what goes with viewers staying? (exploratory, 1,340 videos)
 
 ![What hooks people](analysis/hook_anatomy/what_hooks_people.png)

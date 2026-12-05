@@ -70,6 +70,27 @@ What this means:
 
 **Bottom line:** real fMRI gives a reward signal that TRIBE can't. The reward region responds reliably to what a clip shows, especially consumption. Transferred to Snapchat, it is a real but content-driven predictor of the hook, with the opposite sign to the classic finding. A clean test of "reward response → engagement" on short-form video would need brain data recorded *on short-form videos*.
 
+## Step 5: is TRIBE accurate on short clips? Yes (2026-12-05)
+
+`05_fsaverage_test_responses.py`, `notebooks/kaggle_bmd_tribe.ipynb` and `06_tribe_validation.py`.
+- **Real side:** real cortical responses of the 10 viewers to the 102 test clips, on TRIBE's own surface (fsaverage5). About a third of the cortex responds reliably to these 3-second clips: 6,639 vertices have a group reliability above 0.3.
+- **Predicted side:** TRIBE v2 run on the same clips, once as-is and once muted. One clip (1071) failed in the as-is run, so 101 clips are scored.
+
+| | TRIBE as-is (with the clip's sound) | TRIBE muted |
+|---|---|---|
+| Median r across clips, reliable vertices | 0.42 | **0.47** |
+| Median r as a share of the noise ceiling | 56% | **63%** |
+| Reliable vertices with r > 0 | 91% | 93% |
+| Clip identification, top-1 of 101 (chance 1%) | **22%** | 17% |
+| Median rank of the right clip | 5th | 5th |
+
+- **TRIBE predicts real cortical responses to 3-second clips well:** about 60% of what's achievable given the noise in the real data, and the right clip is among its 5 closest matches half the time. So the brain features' modest showing on Snapchat hooks is **not** because TRIBE breaks down on short clips.
+- **Muting helps at 75% of reliable vertices** (median +0.03). That points to the clips having been watched without sound in the scanner, so TRIBE's audio input adds mismatch. Identification is better with sound, though, perhaps because the soundtrack carries information about what is shown.
+- **Caveats:**
+  - These are everyday-event clips, not social-media videos, and 10 people.
+  - The comparison uses TRIBE's response averaged over each clip's 3 seconds vs a fitted response amplitude per clip.
+  - The breakdown by brain network needs the HCP-MMP1 atlas, which isn't reachable from this environment.
+
 ## Caveats
 
 - The atlas template (MNI152NLin6Asym) differs slightly from fMRIPrep's MNI152NLin2009cAsym; at 2.5 mm voxels the mismatch is about one voxel.

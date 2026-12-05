@@ -63,8 +63,8 @@ def colcorr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return (a * b).sum(0) / den
 
 
-def load_tribe(tar_path: str, vids: list[str]) -> np.ndarray:
-    """(clips, vertices): each clip's predicted response averaged over its seconds, in `vids` order."""
+def load_tribe(tar_path: str, vids: list[str]) -> dict[str, np.ndarray]:
+    """{clip id in `vids` form: predicted response averaged over the clip's seconds}."""
     preds = {}
     with tarfile.open(tar_path) as tar:
         for m in tar.getmembers():
@@ -75,13 +75,12 @@ def load_tribe(tar_path: str, vids: list[str]) -> np.ndarray:
                     keep = t < dur - 1e-6
                     preds[Path(m.name).stem] = (p[keep] if keep.any() else p).mean(0)
     key = {k.lstrip("vid").lstrip("0") or "0": k for k in preds}
-    out = []
+    out = {}
     for v in vids:
         k = key.get(v.lstrip("vid").lstrip("0") or "0")
-        if k is None:
-            raise KeyError(f"no TRIBE prediction for clip {v}")
-        out.append(preds[k])
-    return np.stack(out)
+        if k is not None:
+            out[v] = preds[k]
+    return out
 
 
 def identification(pred: np.ndarray, real: np.ndarray, mask: np.ndarray) -> tuple[float, float]:
@@ -103,9 +102,14 @@ def main(tars: list[str]) -> None:
     print(f"{per.shape[0]} people, {real.shape[0]} clips, {real.shape[1]} vertices; "
           f"{reliable.sum()} vertices with group reliability > 0.3 (median ceiling there {np.median(ceiling[reliable]):.2f})")
     rows, acc = [], {}
-    for t in tars:
-        name = Path(t).stem.replace("bmd_tribe_preds_", "")
-        pred = load_tribe(t, vids)
+    loaded = {Path(t).stem.replace("bmd_tribe_preds_", ""): load_tribe(t, vids) for t in tars}
+    common = [v for v in vids if all(v in d for d in loaded.values())]
+    missing = sorted(set(vids) - set(common))
+    print(f"scoring the {len(common)} clips every variant has" + (f" (missing: {', '.join(missing)})" if missing else ""))
+    keep = np.array([v in set(common) for v in vids])
+    real = real[keep]
+    for name, d in loaded.items():
+        pred = np.stack([d[v] for v in common])
         r = colcorr(pred, real)
         acc[name] = r
         top1, med_rank = identification(pred, real, reliable)
@@ -114,7 +118,7 @@ def main(tars: list[str]) -> None:
                      "median r / ceiling, reliable": np.nanmedian((r / ceiling)[reliable]),
                      "share of reliable vertices with r > 0": np.mean(r[reliable] > 0),
                      "clip identification top-1 (chance 1%)": top1,
-                     "median rank of the right clip (of 102)": med_rank})
+                     f"median rank of the right clip (of {len(common)})": med_rank})
     table = pd.DataFrame(rows)
     print(table.round(3).to_string(index=False))
     if len(acc) == 2:

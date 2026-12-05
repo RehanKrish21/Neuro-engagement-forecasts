@@ -46,6 +46,6 @@ The exploratory models were **frozen before any confirmation data exists**: `fro
 
 **Still open:** a vertex-level TRIBE set, using all 20,484 predicted points rather than my 98-number network summary. It needs the saved TRIBE prediction files (a Kaggle CPU session), and it would show whether the summary or TRIBE itself loses the information.
 
-## 5. TRIBE's accuracy on real brain responses to short clips (in progress)
+## 5. Is TRIBE accurate on real brain responses to short clips? Yes.
 
-`analysis/bold_moments/05_fsaverage_test_responses.py` (real responses, done here) and `notebooks/kaggle_bmd_tribe.ipynb` (TRIBE on the 102 test clips, GPU) → `06_tribe_validation.py`.
+TRIBE v2 was run on the 102 BOLD Moments test clips and compared with 10 people's real cortical responses. Where the cortex responds reliably, it predicts at about **60% of the noise ceiling** (median r 0.42 with sound, 0.47 muted). It picks the right clip out of 101 from its brain pattern **17–22% of the time (chance 1%)**. So the brain features' modest showing for the hook is not because TRIBE fails on short clips. Details: [analysis/bold_moments](../bold_moments/README.md#step-5-is-tribe-accurate-on-short-clips-yes-2026-12-05).
