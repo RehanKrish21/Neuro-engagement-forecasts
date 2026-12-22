@@ -137,13 +137,13 @@ The run-4 findings were found by looking, so I froze the trained models before a
 
 **Bottom line:** what the opening *shows* predicts the hook, and the "what hooks people" pattern replicates. Two claims didn't survive: sound adding to vision, and titles adding nothing. Reporting the misses alongside the hits is what makes the hits believable.
 
-### Is the brain model accurate on short clips?
+### Does the brain model match real brains on short clips? (in-sample check)
 
-TRIBE was trained on lab-style movie watching, so I checked it against real brain scans of 10 people watching 102 three-second clips (the BOLD Moments Dataset).
-- **Accuracy:** where the cortex responds reliably, TRIBE's predictions reach about **60% of the best achievable accuracy**.
+I compared TRIBE's predictions with real brain scans of 10 people watching 102 three-second clips (the BOLD Moments Dataset).
+- **Fit:** where the cortex responds reliably, TRIBE's predictions reach about **60% of the best achievable accuracy**.
 - **Clip identification:** from a predicted brain pattern, it picks the right clip out of 101 **17–22% of the time (chance: 1%)**.
 
-So when brain features add only modestly to predicting the hook, it's not because the brain model fails on short videos.
+**Important limit:** TRIBE was trained on this same dataset, including these clips, so this shows how well it fits clips it has seen. It does not show how it does on new short videos. That test still needs brain data TRIBE wasn't trained on.
 
 ### Real brain data: does a reward-region response predict the hook?
 

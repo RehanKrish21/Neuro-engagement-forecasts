@@ -100,13 +100,13 @@ The findings above were exploratory. Before any new data existed, I froze the tr
 - **Two claims didn't survive:** sound did not add to vision on fresh videos, and titles do carry some signal.
 - **The brain claims** (Tier B) need TRIBE runs on these videos.
 
-### Is TRIBE accurate on short clips? Yes
+### Does TRIBE reproduce real brain responses to short clips? Only an in-sample check so far
 
-TRIBE was trained on lab-style movie watching. I ran it on 102 three-second clips for which 10 people's real brain responses are public (BOLD Moments).
-- **Accuracy:** where the cortex responds reliably, TRIBE predicts at about **60% of the best achievable accuracy**, given the noise in the real data.
+I ran TRIBE on 102 three-second clips for which 10 people's real brain responses are public (BOLD Moments).
+- **Fit:** where the cortex responds reliably, TRIBE's predictions reach about **60% of the best achievable accuracy**, given the noise in the real data.
 - **Clip identification:** it **picks the right clip out of 101** from its predicted brain pattern **17–22% of the time** (chance: 1%).
 
-So the brain features' modest showing for the hook isn't because TRIBE breaks down on short videos ([details](analysis/bold_moments/README.md#step-5-is-tribe-accurate-on-short-clips-yes-2026-12-05)).
+**Correction (2026-12-22): this is not an independent test.** TRIBE v2 was trained on BOLD Moments itself (`Lahner2024Bold` in its released config), and its train/validation split is by scanner run, not by clip. About 90% of the runs went into training, and each test clip appears in most test runs, so TRIBE had almost certainly seen these clips together with these 10 people's responses to them. So these numbers show how well TRIBE fits clips it was trained on. They **don't** show that it generalises to new short clips, and they don't rule out that TRIBE is weaker on short social videos. An earlier version of this section said they did; that was wrong. A fair test needs short-clip fMRI outside TRIBE's training data, such as Spacetop ([details](analysis/bold_moments/README.md#step-5-tribe-vs-real-responses-to-short-clips-an-in-sample-check-2026-12-05)).
 
 ### Anatomy of the hook: what goes with viewers staying? (exploratory, 1,340 videos)
 
@@ -371,7 +371,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 
 ## Limitations 
 
-- TRIBE v2's released weights cover **cortex only**, while the ventral striatum and midbrain, where reward-prediction signals live, are subcortical. The `valuation_mpfc` network is a cortical proxy for valuation, not a dopamine readout. The TRIBE repo includes a subcortical training grid (`tribev2.grids.run_subcortical`), which is the natural next step.
+- The TRIBE v2 weights used here cover **cortex only**, while the ventral striatum and midbrain, where reward-prediction signals live, are subcortical. The `valuation_mpfc` network is a cortical proxy for valuation, not a dopamine readout. Meta has since published a subcortical checkpoint ([facebook/tribev2-subcortical](https://huggingface.co/facebook/tribev2-subcortical), CC BY-NC 4.0), which is the natural next step; it isn't used here yet.
 - **Average brain, average viewer.** TRIBE predicts the response of an average participant from its training cohorts. Your audience may differ.
 - **Predicted, not measured.** Errors in TRIBE's predictions carry straight into the features. Treat everything here as a hypothesis generator until it is validated on real outcomes.
 - **Correlational.** A feature that predicts retention is not necessarily a lever you can pull.

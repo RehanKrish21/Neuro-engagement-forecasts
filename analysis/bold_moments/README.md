@@ -70,7 +70,9 @@ What this means:
 
 **Bottom line:** real fMRI gives a reward signal that TRIBE can't. The reward region responds reliably to what a clip shows, especially consumption. Transferred to Snapchat, it is a real but content-driven predictor of the hook, with the opposite sign to the classic finding. A clean test of "reward response → engagement" on short-form video would need brain data recorded *on short-form videos*.
 
-## Step 5: is TRIBE accurate on short clips? Yes (2026-12-05)
+## Step 5: TRIBE vs real responses to short clips: an in-sample check (2026-12-05)
+
+**Correction (2026-12-22): this is not an independent test.** TRIBE v2 was trained on BOLD Moments itself (`Lahner2024Bold` in its released config), and its train/validation split is by scanner run, not by clip. About 90% of the runs went into training, and each test clip appears in most test runs, so TRIBE had almost certainly seen these clips together with these 10 people's responses to them. The numbers below are therefore an in-sample fit, not evidence that TRIBE generalises to new short clips. An earlier version of this section drew that conclusion; it was wrong.
 
 `05_fsaverage_test_responses.py`, `notebooks/kaggle_bmd_tribe.ipynb` and `06_tribe_validation.py`.
 - **Real side:** real cortical responses of the 10 viewers to the 102 test clips, on TRIBE's own surface (fsaverage5). About a third of the cortex responds reliably to these 3-second clips: 6,639 vertices have a group reliability above 0.3.
@@ -84,9 +86,10 @@ What this means:
 | Clip identification, top-1 of 101 (chance 1%) | **22%** | 17% |
 | Median rank of the right clip | 5th | 5th |
 
-- **TRIBE predicts real cortical responses to 3-second clips well:** about 60% of what's achievable given the noise in the real data, and the right clip is among its 5 closest matches half the time. So the brain features' modest showing on Snapchat hooks is **not** because TRIBE breaks down on short clips.
+- **On clips it was trained on, TRIBE reproduces real cortical responses well:** about 60% of what's achievable given the noise in the real data, and the right clip is among its 5 closest matches half the time. That confirms the pipeline lines up (surface, timing, clip matching). It does **not** tell us how TRIBE does on unseen short clips, so it can't rule out that the brain features' modest showing on Snapchat hooks comes partly from TRIBE being weaker on short social videos.
 - **Muting helps at 75% of reliable vertices** (median +0.03). That points to the clips having been watched without sound in the scanner, so TRIBE's audio input adds mismatch. Identification is better with sound, though, perhaps because the soundtrack carries information about what is shown.
 - **Caveats:**
+  - In-sample for TRIBE (see the correction above). A fair test needs short-clip fMRI outside its training data (Algonauts/CNeuroMod, BOLD Moments, Lebel, Wen), for example Spacetop.
   - These are everyday-event clips, not social-media videos, and 10 people.
   - The comparison uses TRIBE's response averaged over each clip's 3 seconds vs a fitted response amplitude per clip.
   - The breakdown by brain network needs the HCP-MMP1 atlas, which isn't reachable from this environment.
