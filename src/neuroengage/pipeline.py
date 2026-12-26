@@ -31,6 +31,7 @@ def run1_exploratory_ids() -> set[str]:
     path = Path(__file__).parent / "data" / "snapugc_run1_ids.txt"
     return {ln.strip() for ln in path.read_text().splitlines() if ln.strip() and not ln.startswith("#")}
 from .retention import dropoff_targets, video_targets
+from .rois import SUBCORTICAL_COLUMNS, SUBCORTICAL_CONTROL, SUBCORTICAL_PREFIX, SUBCORTICAL_REGIONS
 from .sensitivity import report_lines as sensitivity_report
 from .sensitivity import run_sensitivity
 
@@ -224,6 +225,7 @@ def run_score_training(
     raw_features: pd.DataFrame | None = None,
     audio_features: pd.DataFrame | None = None,
     recognition_features: pd.DataFrame | None = None,
+    subcortical_ts: pd.DataFrame | None = None,
     sources: pd.DataFrame | None = None,
     precision_info: pd.DataFrame | None = None,
     n_perm: int = 200,
@@ -262,6 +264,10 @@ def run_score_training(
     exploratory section on content put into words (CLIP scene labels, on-screen
     text, title meaning), and a check of spoken-language features on videos
     that contain speech.
+
+    ``subcortical_ts`` (from :func:`neuroengage.tribe_runner.subcortical_from_preds`)
+    adds an exploratory section on predicted subcortical responses (accumbens,
+    caudate, putamen, amygdala, ...) from TRIBE v2's subcortical checkpoint.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -399,6 +405,15 @@ def run_score_training(
             video["video_id"].isin(set(recognition_features["video_id"].astype(str))).sum())
         (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
+    sub_section: list[str] = []
+    if subcortical_ts is not None and len(subcortical_ts):
+        sub_section = _subcortical_comparison(video, subcortical_ts, targets, sets, group_col,
+                                              normalize_within_group, hook_seconds, n_splits, seed, n_boot,
+                                              out_dir, ci)
+        info["n_videos_with_subcortical"] = int(
+            video["video_id"].isin(set(subcortical_ts["video_id"].astype(str))).sum())
+        (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
+
     pv = pd.DataFrame({
         "subset": pooled_df["subset"],
         "target": pooled_df["target"],
@@ -446,6 +461,7 @@ def run_score_training(
     parts += raw_section
     parts += audio_section
     parts += rec_section
+    parts += sub_section
     for target in targets:
         parts += [f"## Largest standardized coefficients: {target} (baseline+brain ridge)", "",
                   _fmt(top[top.target == target].drop(columns="target")), ""]
@@ -648,6 +664,68 @@ def _recognition_comparison(video, rec_features, raw_features, targets, sets, gr
         else:
             parts += [f"Speech-only check skipped: {len(speech)} videos with speech (need {MIN_RAW_VIDEOS}).", ""]
     return parts
+
+
+def _subcortical_comparison(video, sub_ts, targets, sets, group_col, normalize_within_group, hook_seconds,
+                            n_splits, seed, n_boot, out_dir, ci) -> list[str]:
+    """Exploratory: predicted subcortical responses (TRIBE v2's subcortical checkpoint)."""
+    from scipy.stats import spearmanr
+
+    title = "## Predicted subcortical responses (exploratory, added 2026-12-26)"
+    sub_ts = sub_ts.assign(video_id=sub_ts["video_id"].astype(str))
+    sf = video_features(sub_ts, hook_seconds=hook_seconds, columns=SUBCORTICAL_COLUMNS).drop(columns="duration_s")
+    data = video.merge(sf, on="video_id")
+    if len(data) < MIN_RAW_VIDEOS:
+        return [title, "", f"Skipped: only {len(data)} videos have subcortical predictions "
+                f"(need {MIN_RAW_VIDEOS}).", ""]
+    control = f"{SUBCORTICAL_PREFIX}{SUBCORTICAL_CONTROL}__"
+    all_cols = [c for c in sf.columns if "__" in c]
+    region_cols = [c for c in all_cols if not c.startswith(control)]
+    acc = [c for c in region_cols if c.startswith(f"{SUBCORTICAL_PREFIX}accumbens__")]
+    fsets = {"baseline": sets["baseline"], "brain": sets["brain"], "subcortical": region_cols,
+             "accumbens_only": acc, "ventricles (control)": [c for c in all_cols if c.startswith(control)],
+             "brain+subcortical": sets["brain"] + region_cols,
+             "baseline+subcortical": sets["baseline"] + region_cols}
+    ensembles = {"avg(baseline,subcortical)": ("baseline", "subcortical"),
+                 "avg(baseline,brain)": ("baseline", "brain"),
+                 "avg(baseline,brain+subcortical)": ("baseline", "brain+subcortical")}
+    t = _compare(data, targets, fsets, group_col, normalize_within_group, n_splits, seed, n_boot,
+                 ensembles, None, "subcortical", out_dir)
+    t.to_csv(out_dir / "subcortical_comparison_metrics.csv", index=False)
+    try:
+        from .plots import plot_pooled
+
+        plot_pooled(t.assign(subset="subcortical"), out_dir / "subcortical_comparison.png",
+                    title=f"Predicted subcortical responses ({len(data)} videos)")
+    except ImportError:
+        pass
+    # Plain correlations of each region's opening and whole-video response with each target.
+    rows = []
+    for target in targets:
+        for region in (*SUBCORTICAL_REGIONS, SUBCORTICAL_CONTROL):
+            row = {"target": target, "region": region}
+            for stat in ("hook", "mean"):
+                rho, p = spearmanr(data[f"{SUBCORTICAL_PREFIX}{region}__{stat}"], data[target], nan_policy="omit")
+                row[f"rho_{stat}"], row[f"p_{stat}"] = round(float(rho), 3), float(f"{p:.2g}")
+            rows.append(row)
+    corr = pd.DataFrame(rows)
+    corr.to_csv(out_dir / "subcortical_region_correlations.csv", index=False)
+    return [
+        title, "",
+        f"{len(data)} videos with predictions from Meta's subcortical TRIBE v2 checkpoint (8,808 voxels of the "
+        f"Harvard-Oxford subcortical atlas). `subcortical` ({len(region_cols)}): the same seven summaries as the "
+        f"cortical networks, for {', '.join(SUBCORTICAL_REGIONS)} (left and right pooled). `accumbens_only`: the "
+        "nucleus accumbens alone, the region whose measured response forecast video engagement in Tong et al. "
+        "(2020). `ventricles (control)`: the checkpoint also predicts the fluid-filled lateral ventricles, which "
+        "hold no grey matter; if they predict as well as the real regions, the subcortical output is mostly a "
+        "re-expression of the model's shared inputs. Gains are relative to the metadata baseline. Not part of "
+        "the pre-registered test.", "",
+        "![subcortical comparison](subcortical_comparison.png)", "", _fmt(_metrics_view(t, ci)), "",
+        "### Region by region", "",
+        f"Spearman correlation of each region's predicted response with the outcome: `hook` = first "
+        f"{hook_seconds:g} s, `mean` = whole video. Uncorrected p-values, {len(rows)} rows.", "",
+        _fmt(corr), "",
+    ]
 
 
 def _raw_comparison(video, raw_features, targets, sets, group_col, normalize_within_group,

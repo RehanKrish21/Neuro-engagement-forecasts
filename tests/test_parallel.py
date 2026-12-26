@@ -16,6 +16,7 @@ FAKE = textwrap.dedent("""
     for a in ("--manifest", "--out", "--cache", "--precision", "--max-hours"):
         p.add_argument(a)
     p.add_argument("--shard-index", type=int); p.add_argument("--num-shards", type=int)
+    p.add_argument("--subcortical", nargs="?", const="default-repo", default="")
     a = p.parse_args()
     if os.environ.get("FAIL_GPU") == os.environ["CUDA_VISIBLE_DEVICES"]:
         print("boom: simulated CUDA error"); sys.exit(3)
@@ -28,7 +29,8 @@ FAKE = textwrap.dedent("""
         frames.append(to_long(pred, masks))
     name = "network_timeseries" if a.num_shards == 1 else f"network_timeseries_shard{a.shard_index:03d}"
     save_table(pd.concat(frames), os.path.join(a.out, name))
-    print("gpu", os.environ["CUDA_VISIBLE_DEVICES"], "precision", a.precision, "cache", a.cache)
+    print("gpu", os.environ["CUDA_VISIBLE_DEVICES"], "precision", a.precision, "cache", a.cache,
+          "subcortical", a.subcortical or "off")
 """)
 
 
@@ -96,3 +98,11 @@ def test_single_gpu_returns_table(setup, tmp_path):
     path = run_extract_on_gpus(manifest, out, [0], tmp_path / "cache",
                                poll_seconds=0.1, command=[sys.executable, str(script)])
     assert path.name.startswith("network_timeseries.") and load_table(path)["video_id"].nunique() == 10
+
+
+@pytest.mark.parametrize("value,expected", [(True, "default-repo"), ("my/repo", "my/repo"), ("", "off")])
+def test_subcortical_flag_reaches_each_shard(setup, tmp_path, value, expected):
+    script, manifest, work = setup
+    run_extract_on_gpus(manifest, work, gpus=[0], cache_folder=tmp_path / "cache", poll_seconds=0.1,
+                        command=[sys.executable, str(script)], subcortical=value)
+    assert f"subcortical {expected}" in (work / "logs" / "shard0.log").read_text()

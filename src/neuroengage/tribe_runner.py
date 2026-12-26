@@ -17,9 +17,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .rois import build_network_masks, load_hcp_vertex_labels, network_timeseries
+from .rois import (
+    build_network_masks, load_hcp_vertex_labels, load_subcortical_masks, network_timeseries,
+    subcortical_timeseries,
+)
 
 logger = logging.getLogger(__name__)
+
+SUBCORTICAL_CHECKPOINT = "facebook/tribev2-subcortical"
 
 
 @dataclass
@@ -37,6 +42,8 @@ class TribePrediction:
     duration: float | None = None  # stimulus length in seconds, if known
     raw: dict[str, np.ndarray] | None = None  # summaries of TRIBE's input features (see summarize_raw)
     precision: str | None = None  # "fp32" / "fp16"; None for files saved before this was recorded
+    # (n_timesteps, n_voxels) from TRIBE v2's subcortical checkpoint, same rows as ``preds``; None if not run
+    sub_preds: np.ndarray | None = None
 
     def trimmed(self) -> "TribePrediction":
         """Drop rows that start at or after the end of the stimulus.
@@ -48,8 +55,9 @@ class TribePrediction:
         if self.duration is None:
             return self
         keep = self.times < self.duration - 1e-6
+        sub_preds = None if self.sub_preds is None else self.sub_preds[keep]
         return TribePrediction(self.video_id, self.preds[keep], self.times[keep], self.duration, self.raw,
-                               self.precision)
+                               self.precision, sub_preds)
 
     def save(self, path: str | Path) -> None:
         """Write atomically: a process killed mid-write never leaves a truncated ``.npz``."""
@@ -57,6 +65,8 @@ class TribePrediction:
         extra = {} if self.duration is None else {"duration": self.duration}
         if self.precision:
             extra["precision"] = self.precision
+        if self.sub_preds is not None:
+            extra["sub_preds"] = self.sub_preds
         extra.update({f"raw__{k}": v for k, v in (self.raw or {}).items()})
         tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         try:
@@ -67,20 +77,25 @@ class TribePrediction:
             tmp.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls, path: str | Path, with_preds: bool = True) -> "TribePrediction":
+    def load(cls, path: str | Path, with_preds: bool = True, with_sub: bool = False) -> "TribePrediction":
+        """``with_preds=False`` skips the (large) cortical array; ``with_sub`` also reads subcortical voxels."""
         with np.load(path, allow_pickle=False) as data:
             duration = float(data["duration"]) if "duration" in data.files else None
             raw = {k[5:]: data[k] for k in data.files if k.startswith("raw__")} or None
             precision = str(data["precision"]) if "precision" in data.files else None
-            preds = data["preds"] if with_preds else np.zeros((0, 0), np.float32)
-            times = data["times"] if with_preds else np.zeros(0)
-            return cls(str(data["video_id"]), preds, times, duration, raw, precision).trimmed()
+            sub_preds = data["sub_preds"] if with_sub and "sub_preds" in data.files else None
+            if with_preds or sub_preds is not None:
+                times = data["times"]
+                preds = data["preds"] if with_preds else np.zeros((len(times), 0), np.float32)
+            else:
+                preds, times = np.zeros((0, 0), np.float32), np.zeros(0)
+            return cls(str(data["video_id"]), preds, times, duration, raw, precision, sub_preds).trimmed()
 
 
-def try_load(path: str | Path, with_preds: bool = True) -> TribePrediction | None:
+def try_load(path: str | Path, with_preds: bool = True, with_sub: bool = False) -> TribePrediction | None:
     """Load a prediction, or ``None`` (with a warning) if the file is unreadable."""
     try:
-        return TribePrediction.load(path, with_preds=with_preds)
+        return TribePrediction.load(path, with_preds=with_preds, with_sub=with_sub)
     except Exception as exc:  # truncated/corrupt file (e.g. a process killed mid-write)
         logger.warning("Unreadable prediction %s (%s): ignoring it", path, describe_exception(exc))
         return None
@@ -98,6 +113,8 @@ class TribeExtractor:
         precision: str = "fp32",
         num_workers: int | None = None,
         save_raw: bool = True,
+        subcortical: str | None = None,
+        subcortical_device: str = "cpu",
     ) -> None:
         """Load TRIBE v2.
 
@@ -121,6 +138,14 @@ class TribeExtractor:
         ``save_raw`` also stores summaries of TRIBE's own input features (see
         :func:`summarize_raw`) with each prediction, for the raw-feature
         baseline. It costs no extra GPU time.
+
+        ``subcortical`` (e.g. ``"facebook/tribev2-subcortical"``, CC BY-NC 4.0)
+        also predicts subcortical voxels (accumbens, caudate, putamen, amygdala,
+        ...) with Meta's subcortical checkpoint. It reads the same input
+        features as the cortical model, so no feature is computed twice; its
+        small prediction network runs on ``subcortical_device`` (the CPU by
+        default, about a second per video, so it takes no GPU memory). If it
+        cannot be loaded, extraction continues with cortex only.
         """
         if precision not in ("fp32", "fp16"):
             raise ValueError("precision must be 'fp32' or 'fp16'")
@@ -154,6 +179,16 @@ class TribeExtractor:
         # Keep empty (silent/blank) seconds so rows stay on a regular grid.
         self.model.remove_empty_segments = False
         self._masks: dict[str, np.ndarray] | None = None
+        self.sub_model = None
+        self.sub_device = subcortical_device
+        if subcortical:
+            try:
+                self.sub_model = load_subcortical_encoder(subcortical, self.model._model, subcortical_device)
+                logger.info("Subcortical model loaded from %s (%d voxels, on %s)", subcortical,
+                            self.sub_model.n_outputs, subcortical_device)
+            except Exception as exc:  # the cortical run is worth more than a crash here
+                logger.error("SUBCORTICAL MODEL NOT LOADED (%s): continuing with cortex only",
+                             describe_exception(exc))
 
     @property
     def masks(self) -> dict[str, np.ndarray]:
@@ -174,15 +209,25 @@ class TribeExtractor:
         # Record the per-modality features TRIBE feeds its brain-prediction layers
         # (V-JEPA 2 video, Wav2Vec-BERT audio, Llama 3.2 text) for the raw-feature baseline.
         captured: list = []
+        sub_out: list[np.ndarray] = []
+        sub_errors: list[BaseException] = []
         encoder = getattr(self.model, "_model", None)
+        sub_model = getattr(self, "sub_model", None)
+        save_raw = getattr(self, "save_raw", True)
         handle = None
-        if getattr(self, "save_raw", True) and hasattr(encoder, "register_forward_pre_hook"):
+        if (save_raw or sub_model is not None) and hasattr(encoder, "register_forward_pre_hook"):
             modalities = list(getattr(encoder, "feature_dims", {}) or {})
 
             def grab(module, args):
                 batch = args[0]
-                data = {m: _to_numpy(batch.data[m]) for m in modalities if m in batch.data}
-                captured.append((data, list(getattr(batch, "segments", []))))
+                if save_raw:
+                    data = {m: _to_numpy(batch.data[m]) for m in modalities if m in batch.data}
+                    captured.append((data, list(getattr(batch, "segments", []))))
+                if sub_model is not None and not sub_errors:
+                    try:  # same inputs, second prediction network
+                        sub_out.append(_subcortical_forward(sub_model, batch, getattr(self, "sub_device", "cpu")))
+                    except Exception as exc:
+                        sub_errors.append(exc)
 
             handle = encoder.register_forward_pre_hook(grab)
         try:
@@ -197,6 +242,18 @@ class TribeExtractor:
             raise FloatingPointError(
                 f"non-finite predictions ({precision}); use precision='fp32' for this video"
             )
+        sub_preds = None
+        if sub_model is not None:
+            if sub_errors:
+                logger.warning("%s: subcortical prediction failed (%s); saving cortex only", video_id,
+                               describe_exception(sub_errors[0]))
+            elif sub_out:
+                sub_preds = np.concatenate(sub_out).astype(np.float32)
+                if len(sub_preds) != len(preds) or not np.isfinite(sub_preds).all():
+                    logger.warning("%s: subcortical prediction unusable (%d rows vs %d, finite: %s); "
+                                   "saving cortex only", video_id, len(sub_preds), len(preds),
+                                   bool(np.isfinite(sub_preds).all()))
+                    sub_preds = None
         times = np.array([float(s.start) for s in segments])
         order = np.argsort(times)
         t0 = times.min()
@@ -204,7 +261,8 @@ class TribeExtractor:
         raw = summarize_raw(captured, t0, duration) if captured else None
         # e.g. "fp32+text_fp16": autocast precision, plus Llama loaded in float16 in low-memory mode
         tag = precision + ("+text_fp16" if getattr(self, "low_memory", False) else "")
-        pred = TribePrediction(video_id, preds[order], times[order] - t0, duration, raw, tag)
+        pred = TribePrediction(video_id, preds[order], times[order] - t0, duration, raw, tag,
+                               None if sub_preds is None else sub_preds[order])
         return pred.trimmed()
 
     def run(
@@ -273,6 +331,59 @@ class TribeExtractor:
 
 
 HOOK_SECONDS_RAW = 5.0
+
+
+def load_subcortical_encoder(checkpoint: str | Path, cortical_encoder, device: str = "cpu"):
+    """TRIBE v2's subcortical prediction network, built like the loaded cortical one.
+
+    ``checkpoint`` is a Hugging Face repo id or a folder holding ``best.ckpt``.
+    The released subcortical checkpoint has the cortical model's architecture
+    with a different output layer (8,808 subcortical voxels), but it stores no
+    build arguments, so ``TribeModel.from_pretrained`` cannot load it. The
+    network is built here from the cortical model's own configuration, and
+    every weight must match (``strict=True``).
+    """
+    import torch
+
+    path = Path(checkpoint)
+    if path.is_dir():
+        ckpt_path = path / "best.ckpt"
+    elif path.is_file():
+        ckpt_path = path
+    else:
+        from huggingface_hub import hf_hub_download
+
+        ckpt_path = hf_hub_download(str(checkpoint), "best.ckpt")
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True, mmap=True)
+    state = {k.removeprefix("model."): v for k, v in ckpt["state_dict"].items()}
+    del ckpt
+    model = cortical_encoder.config.build(
+        feature_dims=cortical_encoder.feature_dims,
+        n_outputs=int(state["predictor.weights"].shape[-1]),
+        n_output_timesteps=cortical_encoder.n_output_timesteps,
+    )
+    model.load_state_dict(state, strict=True, assign=True)
+    model.to(device)
+    model.eval()
+    return model
+
+
+class _BatchView:
+    """The part of a TRIBE batch its prediction network reads: ``.data``."""
+
+    def __init__(self, data: dict) -> None:
+        self.data = data
+
+
+def _subcortical_forward(sub_model, batch, device: str = "cpu") -> np.ndarray:
+    """Run the subcortical network on a cortical batch; returns ``(batch * time, voxels)``.
+
+    Rows are ordered like ``TribeModel.predict`` orders the cortical ones
+    (``"b d t -> (b t) d"``). The batch's tensors are copied to ``device``.
+    """
+    data = {k: (v.detach().to(device) if hasattr(v, "detach") else v) for k, v in batch.data.items()}
+    y = _to_numpy(sub_model(_BatchView(data)))  # batch, voxels, time
+    return np.transpose(y, (0, 2, 1)).reshape(-1, y.shape[1])
 
 
 def _to_numpy(x) -> np.ndarray:
@@ -461,6 +572,29 @@ def timeseries_from_preds(
             frames.append(to_long(pred, masks))
     if not frames:
         raise FileNotFoundError(f"No readable predictions in {preds_dir}")
+    return pd.concat(frames, ignore_index=True)
+
+
+def subcortical_from_preds(preds_dir: str | Path, ids: set[str] | None = None) -> pd.DataFrame:
+    """Long table ``video_id, t, sub_<region>...`` from saved predictions that include subcortex.
+
+    Videos predicted without the subcortical checkpoint are skipped; the
+    result is empty (columns only) if none has it.
+    """
+    masks = load_subcortical_masks()
+    frames = []
+    for path in sorted(Path(preds_dir).glob("*.npz")):
+        if ids is not None and path.stem not in ids:
+            continue
+        pred = try_load(path, with_preds=False, with_sub=True)
+        if pred is None or pred.sub_preds is None or not len(pred.times):
+            continue
+        ts = subcortical_timeseries(pred.sub_preds, masks)
+        ts.insert(0, "t", pred.times)
+        ts.insert(0, "video_id", pred.video_id)
+        frames.append(ts)
+    if not frames:
+        return pd.DataFrame(columns=["video_id", "t"])
     return pd.concat(frames, ignore_index=True)
 
 

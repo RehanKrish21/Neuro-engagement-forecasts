@@ -48,6 +48,7 @@ def run_extract_on_gpus(
     poll_seconds: float = 60.0,
     command: list[str] | None = None,
     rebuild_command: list[str] | None = None,
+    subcortical: str | bool = "",
 ) -> Path:
     """Extract all videos in ``manifest_path`` using one process per GPU.
 
@@ -56,6 +57,8 @@ def run_extract_on_gpus(
     ``network_timeseries`` table. ``command`` replaces the
     ``python -m neuroengage.cli extract`` prefix and ``rebuild_command`` the
     ``python -m neuroengage.cli timeseries-from-preds`` prefix (used in tests).
+    ``subcortical`` (``True`` or a checkpoint name) also predicts subcortical
+    voxels, stored with each video's prediction.
     """
     out_dir = Path(out_dir)
     preds_dir = out_dir / "preds"
@@ -76,6 +79,8 @@ def run_extract_on_gpus(
                 "--shard-index", str(k), "--num-shards", str(n)]
         if max_hours:
             argv += ["--max-hours", f"{max_hours:.3f}"]
+        if subcortical:  # True = Meta's default subcortical checkpoint
+            argv += ["--subcortical"] + ([subcortical] if isinstance(subcortical, str) else [])
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu), "PYTHONUNBUFFERED": "1"}
         log = open(logs / f"shard{k}.log", "w")
         procs.append((subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, env=env), log))

@@ -12,7 +12,7 @@ import pandas as pd
 
 from .features import second_features, video_features
 from .retention import resample_to_seconds
-from .tribe_runner import load_table
+from .tribe_runner import SUBCORTICAL_CHECKPOINT, load_table
 
 
 SYNTHETIC_NOTE = (
@@ -161,6 +161,22 @@ def _audio(audio_dir: str, manifest: pd.DataFrame):
     return table
 
 
+def _subcortical(source: str, manifest: pd.DataFrame):
+    """Subcortical region time series (``--subcortical-from``: a preds/ folder or a saved table), or None."""
+    if not source:
+        return None
+    from .tribe_runner import subcortical_from_preds
+
+    ids = set(manifest["video_id"])
+    if Path(source).is_dir():
+        table = subcortical_from_preds(source, ids=ids)
+    else:
+        table = load_table(source)
+        table = table[table["video_id"].astype(str).isin(ids)]
+    print(f"Subcortical predictions: {table['video_id'].nunique()} of {len(manifest)} videos")
+    return table if len(table) else None
+
+
 def _recognition(rec_dir: str, manifest: pd.DataFrame):
     if not rec_dir:
         return None
@@ -257,6 +273,7 @@ def _train_scores(args) -> None:
         raw_features=_raw(args.raw_from, manifest),
         audio_features=_audio(args.audio_from, manifest),
         recognition_features=_recognition(args.recognition_from, manifest),
+        subcortical_ts=_subcortical(args.subcortical_from, manifest),
         sources=_sources(args.sources),
         precision_info=_precision(args.raw_from, manifest),
         n_perm=args.n_perm, cv_repeats=args.cv_repeats,
@@ -278,7 +295,8 @@ def _extract(args) -> None:
         manifest = manifest.head(args.limit)
     cache = Path(args.cache) if args.cache else Path(args.out) / "cache"
     deadline = time.time() + args.max_hours * 3600 if args.max_hours else None
-    TribeExtractor(cache_folder=cache, device=args.device, precision=args.precision).run(
+    TribeExtractor(cache_folder=cache, device=args.device, precision=args.precision,
+                   subcortical=args.subcortical or None).run(
         manifest, args.out, overwrite=args.overwrite, table_name=table, deadline=deadline
     )
     print(f"Wrote {table} to {args.out}")
@@ -291,6 +309,22 @@ def _timeseries_from_preds(args) -> None:
     long = timeseries_from_preds(Path(args.out) / "preds", ids=ids)
     path = save_table(long, Path(args.out) / "network_timeseries")
     print(f"Wrote {path} ({long['video_id'].nunique()} videos)")
+
+
+def _subcortical_from_preds(args) -> None:
+    from .tribe_runner import save_table, subcortical_from_preds
+
+    ids = set(pd.read_csv(args.manifest, dtype={"video_id": str})["video_id"]) if args.manifest else None
+    preds = Path(args.out) / "preds"
+    table = subcortical_from_preds(preds, ids=ids)
+    total = sum(1 for p in preds.glob("*.npz") if ids is None or p.stem in ids)
+    n = table["video_id"].nunique()
+    if not n:
+        print(f"No subcortical predictions among {total} videos "
+              "(extract with --subcortical; videos predicted earlier have cortex only)")
+        return
+    path = save_table(table, Path(args.out) / "subcortical_timeseries")
+    print(f"Wrote {path}: {n} of {total} predicted videos include subcortex")
 
 
 def _merge(args) -> None:
@@ -402,6 +436,9 @@ def main(argv: list[str] | None = None) -> None:
                      help="audio features folder (from audio-extract): adds the audio comparison")
     ts_.add_argument("--raw-from", default="",
                      help="preds/ folder: add the raw-feature baseline (TRIBE's own inputs)")
+    ts_.add_argument("--subcortical-from", default="",
+                     help="preds/ folder or subcortical_timeseries table: add the subcortical comparison "
+                          "(videos extracted with --subcortical)")
     ts_.add_argument("--exploratory-ids", default="",
                      help="'snapugc-run1' or a file of IDs used to choose the analysis; "
                           "adds a confirmatory test on the other videos")
@@ -422,6 +459,9 @@ def main(argv: list[str] | None = None) -> None:
                    help="fp16 is much faster on T4-class GPUs; check agreement with fp32 first")
     e.add_argument("--max-hours", type=float, default=0,
                    help="Stop starting new videos after this many hours (0 = no limit)")
+    e.add_argument("--subcortical", nargs="?", const=SUBCORTICAL_CHECKPOINT, default="",
+                   help="Also predict subcortical voxels with Meta's subcortical checkpoint "
+                        f"(default repo: {SUBCORTICAL_CHECKPOINT}; CC BY-NC 4.0). Adds about a second per video")
     e.set_defaults(func=_extract)
 
     au = sub.add_parser("audio-extract", help="Audio descriptors + AudioSet tags/embeddings (AST) per video")
@@ -437,6 +477,13 @@ def main(argv: list[str] | None = None) -> None:
     tp.add_argument("--out", default="work")
     tp.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
     tp.set_defaults(func=_timeseries_from_preds)
+
+    sc = sub.add_parser("subcortical-from-preds",
+                        help="Region time series (accumbens, caudate, ...) from <out>/preds/*.npz "
+                             "extracted with --subcortical")
+    sc.add_argument("--out", default="work")
+    sc.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
+    sc.set_defaults(func=_subcortical_from_preds)
 
     rc = sub.add_parser("recognition-extract",
                         help="CLIP scene labels/embeddings + on-screen text (OCR) + title meaning per video")

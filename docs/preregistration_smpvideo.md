@@ -78,3 +78,9 @@ Each feature of the opening is correlated (Spearman) with popularity across all 
   - **Also reported:** the baseline as first registered (`ORIGINAL_PREREG_COLS`), and a stricter baseline without any creator statistics (`CREATOR_FREE_COLS`), since follower counts can also be raised by the video itself.
   - **Unchanged:** the decision rule, models, folds and the 17 directional predictions.
   - **Why:** the reason is leakage, not the interim numbers. In the interim run, brain features did not help against the original baseline; the corrected baseline had not yet been run when this change was made.
+- **2026-12-26, addition (exploratory): predicted subcortical responses.** Written before run 2; the only SMP-Video results seen so far are the interim run's 317 videos, which have no subcortical predictions.
+  - **What:** from run 2 on, each video also gets predictions from Meta's subcortical TRIBE v2 checkpoint, summarised for seven regions: thalamus, caudate, putamen, pallidum, hippocampus, amygdala and nucleus accumbens ([method](../analysis/subcortical/README.md)).
+  - **Status:** exploratory. The primary test, its baseline and the 17 directional predictions are unchanged.
+  - **One stated expectation:** following Tong et al. (2020), a higher predicted accumbens response in the first 5 s goes with higher popularity (positive Spearman correlation).
+  - **Control:** the checkpoint also predicts the lateral ventricles, which hold no grey matter. If their features predict popularity as well as the seven regions' do, the subcortical result is read as a re-expression of TRIBE's inputs, not as region-specific signal.
+  - **Coverage:** only videos predicted from run 2 on have subcortical predictions, so this section may cover fewer videos than the primary test.

@@ -12,7 +12,7 @@ Two composite signals come from the neuroforecasting literature:
 * ``affect_balance`` = valuation (mPFC/OFC) - anterior insula. Tong et al.
   (2020, PNAS) found nucleus-accumbens activity (positive arousal) and
   anterior-insula activity (negative arousal) forecast YouTube engagement in
-  opposite directions. TRIBE v2's released weights are cortical only, so
+  opposite directions. TRIBE v2's main checkpoint is cortical only, so
   mPFC/OFC stands in for the accumbens here.
 * ``attention_index`` = dorsal attention - default mode: focused external
   attention versus mind-wandering.
@@ -51,14 +51,20 @@ def _slope(t: np.ndarray, y: np.ndarray) -> float:
     return float(np.polyfit(t, y, 1)[0])
 
 
-def video_features(long_ts: pd.DataFrame, hook_seconds: float = 3.0) -> pd.DataFrame:
+def video_features(long_ts: pd.DataFrame, hook_seconds: float = 3.0,
+                   columns: list[str] | tuple[str, ...] | None = None) -> pd.DataFrame:
     """One feature row per video from long-format network time series.
 
     ``long_ts`` needs ``video_id`` and ``t`` columns plus signal columns, as
-    produced by :func:`neuroengage.tribe_runner.to_long`.
+    produced by :func:`neuroengage.tribe_runner.to_long`. ``columns`` names the
+    signal columns to summarise (default: the cortical networks and composites);
+    use it for other time series, e.g. subcortical regions.
     """
-    long_ts = add_composites(long_ts)
-    cols = signal_columns(long_ts)
+    if columns is None:
+        long_ts = add_composites(long_ts)
+        cols = signal_columns(long_ts)
+    else:
+        cols = [c for c in columns if c in long_ts.columns]
     rows = []
     for vid, g in long_ts.groupby("video_id", sort=False):
         g = g.sort_values("t")

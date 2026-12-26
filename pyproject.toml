@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neuroengage"
-version = "0.16.1"
+version = "0.17.0"
 description = "Forecast video engagement and drop-off from TRIBE v2 predicted brain responses"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,7 +30,7 @@ neuroengage = "neuroengage.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-neuroengage = ["data/*.txt", "data/*.joblib"]
+neuroengage = ["data/*.txt", "data/*.joblib", "data/*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

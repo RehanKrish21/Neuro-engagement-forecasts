@@ -287,6 +287,8 @@ neuroengage score --models results/run/models.joblib --timeseries work_new/netwo
     --manifest new_videos.csv --out results/scores
 ```
 
+**Optional: deep brain regions.** Add `--subcortical` to `extract` to also predict the nucleus accumbens, caudate, putamen, amygdala, hippocampus, thalamus and pallidum with Meta's [subcortical checkpoint](https://huggingface.co/facebook/tribev2-subcortical) (CC BY-NC 4.0). It reuses the features TRIBE already computes, so it adds under a second per video. `neuroengage subcortical-from-preds --out work` then writes `work/subcortical_timeseries`, and `train-scores --subcortical-from work/subcortical_timeseries` adds the comparison to the report ([method and limits](analysis/subcortical/README.md)).
+
 A few hundred videos across several creators is the minimum for the video-level comparison to say anything. The per-second model gets far more rows per video, so it becomes informative sooner.
 
 ## Public benchmark: SnapUGC
@@ -371,7 +373,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 
 ## Limitations 
 
-- The TRIBE v2 weights used here cover **cortex only**, while the ventral striatum and midbrain, where reward-prediction signals live, are subcortical. The `valuation_mpfc` network is a cortical proxy for valuation, not a dopamine readout. Meta has since published a subcortical checkpoint ([facebook/tribev2-subcortical](https://huggingface.co/facebook/tribev2-subcortical), CC BY-NC 4.0), which is the natural next step; it isn't used here yet.
+- The TRIBE v2 weights used here cover **cortex only**, while the ventral striatum and midbrain, where reward-prediction signals live, are subcortical. The `valuation_mpfc` network is a cortical proxy for valuation, not a dopamine readout. Meta has since published a subcortical checkpoint ([facebook/tribev2-subcortical](https://huggingface.co/facebook/tribev2-subcortical), CC BY-NC 4.0). `neuroengage extract --subcortical` now runs it alongside the cortical model ([method](analysis/subcortical/README.md)); there are no results from it yet, and its accuracy on real subcortical responses hasn't been tested here.
 - **Average brain, average viewer.** TRIBE predicts the response of an average participant from its training cohorts. Your audience may differ.
 - **Predicted, not measured.** Errors in TRIBE's predictions carry straight into the features. Treat everything here as a hypothesis generator until it is validated on real outcomes.
 - **Correlational.** A feature that predicts retention is not necessarily a lever you can pull.
@@ -390,14 +392,16 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Apply the real-brain readouts to SnapUGC and test against ECR
 - [ ] Multi-task fine-tune: engagement head on TRIBE's latent space, keeping the brain-prediction loss as a regularizer
 - [x] Anatomy of the hook: interpretable features + second-by-second analysis
+- [x] Subcortical predictions (Meta's `tribev2-subcortical` checkpoint) alongside the cortical ones (v0.17.0)
+- [ ] First results with subcortical predictions (next SMP-Video run), with the ventricle control
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 
 ## Project layout
 
 ```
 src/neuroengage/
-  tribe_runner.py   TRIBE v2 wrapper: video → per-second cortical predictions (cached .npz)
-  rois.py           HCP-MMP1 network definitions, network time series, pattern shift
+  tribe_runner.py   TRIBE v2 wrapper: video → per-second cortical (and optionally subcortical) predictions (cached .npz)
+  rois.py           HCP-MMP1 network definitions, network time series, pattern shift; subcortical regions
   features.py       video-level and per-second features, composite signals
   retention.py      retention curves → per-second hazard and video targets
   modeling.py       grouped CV, creator normalization, feature-set comparison
@@ -420,6 +424,7 @@ notebooks/kaggle_bmd_tribe.ipynb       Kaggle (GPU): TRIBE on BOLD Moments test 
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
 analysis/bold_moments/         real fMRI (BOLD Moments): reward/salience readouts -> SnapUGC
 analysis/hook_anatomy/         what goes with a better hook; second-by-second analysis
+analysis/subcortical/          how subcortical predictions are produced and labelled by region
 tests/              76 tests, including signal-recovery and null-control checks
 ```
 

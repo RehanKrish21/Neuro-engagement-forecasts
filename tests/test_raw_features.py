@@ -129,3 +129,52 @@ def test_cli_raw_from(tmp_path):
     main(["train-scores", "--manifest", str(tmp_path / "m.csv"), "--timeseries", str(tmp_path / "ts.csv"),
           "--targets", "ecr", "--n-boot", "50", "--n-perm", "5", "--cv-repeats", "2", "--raw-from", str(preds), "--out", str(tmp_path / "run")])
     assert (tmp_path / "run" / "raw_comparison_metrics.csv").exists()
+
+
+def _synthetic_subcortical(ts, seed=0):
+    """Region time series: the accumbens carries the planted valuation signal, the rest is noise."""
+    from neuroengage.rois import SUBCORTICAL_COLUMNS
+
+    rng = np.random.default_rng(seed)
+    out = ts[["video_id", "t"]].copy()
+    for c in SUBCORTICAL_COLUMNS:
+        out[c] = rng.normal(size=len(ts))
+    out["sub_accumbens"] = ts["valuation_mpfc"].to_numpy() + rng.normal(0, 0.1, len(ts))
+    return out
+
+
+def test_subcortical_section_in_report_and_cli(tmp_path):
+    manifest, ts = make_score_dataset(seed=14, n_creators=8, videos_per_creator=10)
+    sub = _synthetic_subcortical(ts)
+    run_score_training(manifest, ts, ["ecr"], tmp_path, hook_seconds=5, n_boot=50, n_perm=0, subcortical_ts=sub)
+    m = pd.read_csv(tmp_path / "subcortical_comparison_metrics.csv").set_index("feature_set")
+    assert {"baseline", "brain", "subcortical", "accumbens_only", "ventricles (control)",
+            "brain+subcortical", "avg(baseline,subcortical)"} <= set(m.index)
+    assert m.loc["accumbens_only", "spearman"] > m.loc["ventricles (control)", "spearman"]
+    corr = pd.read_csv(tmp_path / "subcortical_region_correlations.csv")
+    assert len(corr) == 8 and {"rho_hook", "rho_mean"} <= set(corr.columns)
+    report = (tmp_path / "report.md").read_text()
+    assert "Predicted subcortical responses (exploratory" in report and "Region by region" in report
+
+    run_score_training(manifest, ts, ["ecr"], tmp_path / "few", hook_seconds=5, n_boot=50, n_perm=0,
+                       subcortical_ts=sub[sub["video_id"].isin(manifest["video_id"].head(10))])
+    assert "Skipped: only 10 videos have subcortical" in (tmp_path / "few" / "report.md").read_text()
+
+    # CLI: region time series are rebuilt from the saved predictions' subcortical voxels
+    from neuroengage.rois import load_subcortical_masks
+
+    masks, preds = load_subcortical_masks(), tmp_path / "preds"
+    preds.mkdir()
+    for vid, g in sub.groupby("video_id"):
+        vox = np.zeros((len(g), 8808), np.float32)
+        for name, mask in masks.items():
+            vox[:, mask] = g[f"sub_{name}"].to_numpy(np.float32)[:, None]
+        TribePrediction(str(vid), np.zeros((len(g), 2), np.float32), g["t"].to_numpy(float),
+                        float(len(g)), None, None, vox).save(preds / f"{vid}.npz")
+    manifest.to_csv(tmp_path / "m.csv", index=False)
+    ts.to_csv(tmp_path / "ts.csv", index=False)
+    main(["train-scores", "--manifest", str(tmp_path / "m.csv"), "--timeseries", str(tmp_path / "ts.csv"),
+          "--targets", "ecr", "--n-boot", "50", "--n-perm", "0", "--subcortical-from", str(preds),
+          "--out", str(tmp_path / "run")])
+    again = pd.read_csv(tmp_path / "run" / "subcortical_comparison_metrics.csv").set_index("feature_set")
+    assert abs(again.loc["subcortical", "spearman"] - m.loc["subcortical", "spearman"]) < 0.02

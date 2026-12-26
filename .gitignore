@@ -11,3 +11,4 @@ work/
 /analysis/bold_moments/work/
 !/analysis/bold_moments/data/*.npz
 /build/
+!/src/neuroengage/data/*.npz

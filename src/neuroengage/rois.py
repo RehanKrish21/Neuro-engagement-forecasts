@@ -172,3 +172,46 @@ def load_hcp_vertex_labels(mesh: str = "fsaverage5") -> np.ndarray:
             "https://github.com/facebookresearch/tribev2 (see README)."
         ) from exc
     return np.asarray(get_hcp_vertex_labels(mesh=mesh, combine=False), dtype=object)
+
+
+# --- Subcortex (TRIBE v2's subcortical checkpoint) ---------------------------
+
+SUBCORTICAL_REGIONS: tuple[str, ...] = (
+    "thalamus", "caudate", "putamen", "pallidum", "hippocampus", "amygdala", "accumbens",
+)
+# The checkpoint's mask also covers the lateral ventricles (fluid, no grey matter).
+# Their prediction is kept as a negative control: it should carry no signal of its own.
+SUBCORTICAL_CONTROL = "ventricles"
+SUBCORTICAL_PREFIX = "sub_"
+SUBCORTICAL_COLUMNS: tuple[str, ...] = tuple(
+    f"{SUBCORTICAL_PREFIX}{r}" for r in (*SUBCORTICAL_REGIONS, SUBCORTICAL_CONTROL)
+)
+
+
+def load_subcortical_masks() -> dict[str, np.ndarray]:
+    """``{region: boolean mask}`` over the outputs of ``facebook/tribev2-subcortical``.
+
+    Regions are Harvard-Oxford subcortical structures, left and right pooled.
+    The label file is built by ``analysis/subcortical/make_labels.py``.
+    """
+    from importlib import resources
+
+    with resources.files("neuroengage").joinpath("data/tribe_subcortical_labels.npz").open("rb") as fh:
+        with np.load(fh, allow_pickle=False) as data:
+            region, names = data["region"], [str(n) for n in data["names"]]
+    return {name: region == i for i, name in enumerate(names)}
+
+
+def subcortical_timeseries(sub_preds: np.ndarray, masks: dict[str, np.ndarray] | None = None) -> pd.DataFrame:
+    """Average predicted subcortical voxels within each region.
+
+    ``sub_preds`` is ``(n_timesteps, n_voxels)`` from the subcortical
+    checkpoint. Returns one ``sub_<region>`` column per region.
+    """
+    masks = masks or load_subcortical_masks()
+    sub_preds = np.asarray(sub_preds, dtype=np.float64)
+    n_vox = len(next(iter(masks.values())))
+    if sub_preds.ndim != 2 or sub_preds.shape[1] != n_vox:
+        raise ValueError(f"sub_preds must be (time, {n_vox}), got {sub_preds.shape}")
+    return pd.DataFrame({f"{SUBCORTICAL_PREFIX}{name}": sub_preds[:, masks[name]].mean(axis=1)
+                         for name in (*SUBCORTICAL_REGIONS, SUBCORTICAL_CONTROL)})
