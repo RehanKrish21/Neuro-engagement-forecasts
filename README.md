@@ -197,6 +197,7 @@ What this does and doesn't show:
 
 ### Next
 - **Second dataset, in progress: [SMP-Video](https://huggingface.co/datasets/smpchallenge/SMP-Video)** (4,000 TikTok videos with creator statistics). Does a video's opening predict its *popularity* beyond the creator's follower count, on creators the model never saw? And do the SnapUGC hook findings replicate? [Pre-registered](docs/preregistration_smpvideo.md) before any run; notebook: `notebooks/kaggle_smpvideo.ipynb`.
+- **Vertex-level check, ready to run:** the brain features here are a 98-number summary of 20,484 predicted cortical points. [`notebooks/kaggle_snapugc_vertex.ipynb`](notebooks/kaggle_snapugc_vertex.ipynb) (CPU, no new videos) scores every point on the same videos, to tell whether the summary or TRIBE's output is what falls short of TRIBE's raw inputs. No result yet.
 - **Brain recordings on short-form video itself** (EEG or fMRI through a university lab): the clean test of "reward response → engagement".
 - **A demo:** upload a clip, get a hook score and a second-by-second explanation.
 
@@ -394,6 +395,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Anatomy of the hook: interpretable features + second-by-second analysis
 - [x] Subcortical predictions (Meta's `tribev2-subcortical` checkpoint) alongside the cortical ones (v0.17.0)
 - [ ] First results with subcortical predictions (next SMP-Video run), with the ventricle control
+- [ ] Vertex-level check: all 20,484 predicted points vs the 98-number summary (code and CPU notebook ready, v0.18.0)
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 
 ## Project layout
@@ -403,6 +405,7 @@ src/neuroengage/
   tribe_runner.py   TRIBE v2 wrapper: video → per-second cortical (and optionally subcortical) predictions (cached .npz)
   rois.py           HCP-MMP1 network definitions, network time series, pattern shift; subcortical regions
   features.py       video-level and per-second features, composite signals
+  vertex.py         per-vertex summaries of the cortical predictions (vertex-level check)
   retention.py      retention curves → per-second hazard and video targets
   modeling.py       grouped CV, creator normalization, feature-set comparison
   pipeline.py       end-to-end train/evaluate → report.md + figure + models
@@ -421,6 +424,7 @@ notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' r
 notebooks/kaggle_smpvideo.ipynb Kaggle: second dataset (TikTok popularity, creator-held-out)
 notebooks/kaggle_snapugc_confirm.ipynb  Kaggle (CPU): locked confirmation on 600 never-used SnapUGC videos
 notebooks/kaggle_bmd_tribe.ipynb       Kaggle (GPU): TRIBE on BOLD Moments test clips (validation vs real fMRI)
+notebooks/kaggle_snapugc_vertex.ipynb  Kaggle (CPU): every cortical vertex vs the 98-number network summary
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs
 analysis/bold_moments/         real fMRI (BOLD Moments): reward/salience readouts -> SnapUGC
 analysis/hook_anatomy/         what goes with a better hook; second-by-second analysis

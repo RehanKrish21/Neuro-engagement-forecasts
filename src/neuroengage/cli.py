@@ -177,6 +177,23 @@ def _subcortical(source: str, manifest: pd.DataFrame):
     return table if len(table) else None
 
 
+def _vertex(source: str, manifest: pd.DataFrame, hook_seconds: float):
+    """Vertex summaries (``--vertex-from``: a vertex-features file or a preds/ folder), or None."""
+    if not source:
+        return None
+    from .vertex import load_vertex_features, vertex_summaries
+
+    ids = set(manifest["video_id"])
+    if Path(source).is_dir():
+        feats = vertex_summaries(source, ids=ids, hook_seconds=hook_seconds)
+        feats["hook_seconds"] = hook_seconds
+    else:
+        feats = load_vertex_features(source, ids=ids)
+    print(f"Vertex summaries: {len(feats['video_id'])} of {len(manifest)} videos, "
+          f"{feats['mean'].shape[1]:,} vertices" + (", with area labels" if "labels" in feats else ""))
+    return feats if len(feats["video_id"]) else None
+
+
 def _recognition(rec_dir: str, manifest: pd.DataFrame):
     if not rec_dir:
         return None
@@ -274,6 +291,7 @@ def _train_scores(args) -> None:
         audio_features=_audio(args.audio_from, manifest),
         recognition_features=_recognition(args.recognition_from, manifest),
         subcortical_ts=_subcortical(args.subcortical_from, manifest),
+        vertex_features=_vertex(args.vertex_from, manifest, args.hook_seconds),
         sources=_sources(args.sources),
         precision_info=_precision(args.raw_from, manifest),
         n_perm=args.n_perm, cv_repeats=args.cv_repeats,
@@ -309,6 +327,31 @@ def _timeseries_from_preds(args) -> None:
     long = timeseries_from_preds(Path(args.out) / "preds", ids=ids)
     path = save_table(long, Path(args.out) / "network_timeseries")
     print(f"Wrote {path} ({long['video_id'].nunique()} videos)")
+
+
+def _vertex_features(args) -> None:
+    from .vertex import save_vertex_features, vertex_summaries
+
+    ids = set(pd.read_csv(args.manifest, dtype={"video_id": str})["video_id"]) if args.manifest else None
+    feats = vertex_summaries(args.preds, ids=ids, hook_seconds=args.hook_seconds)
+    n, width = feats["mean"].shape
+    if not n:
+        raise SystemExit(f"No readable predictions under {args.preds}")
+    labels = None
+    if not args.no_areas:
+        try:
+            from .rois import load_hcp_vertex_labels
+
+            labels = load_hcp_vertex_labels("fsaverage5")
+            if len(labels) != width:
+                print(f"Area labels cover {len(labels)} vertices, predictions have {width}: areas left out")
+                labels = None
+        except Exception as exc:  # no tribev2 / atlas download failed: the vertex analysis still runs
+            print(f"Area labels unavailable ({type(exc).__name__}: {exc}); continuing with vertices only")
+    path = save_vertex_features(args.out, feats, labels=labels, hook_seconds=args.hook_seconds)
+    print(f"Wrote {path}: {n} videos x {width:,} vertices (mean and first {args.hook_seconds:g} s)"
+          + ("" if labels is None else f", {len({a for a in labels if a})} areas labelled")
+          + f", {path.stat().st_size / 1e6:.0f} MB")
 
 
 def _subcortical_from_preds(args) -> None:
@@ -439,6 +482,9 @@ def main(argv: list[str] | None = None) -> None:
     ts_.add_argument("--subcortical-from", default="",
                      help="preds/ folder or subcortical_timeseries table: add the subcortical comparison "
                           "(videos extracted with --subcortical)")
+    ts_.add_argument("--vertex-from", default="",
+                     help="vertex-features file (or a preds/ folder): add the vertex-level comparison, "
+                          "every cortical vertex vs the network summary")
     ts_.add_argument("--exploratory-ids", default="",
                      help="'snapugc-run1' or a file of IDs used to choose the analysis; "
                           "adds a confirmatory test on the other videos")
@@ -477,6 +523,15 @@ def main(argv: list[str] | None = None) -> None:
     tp.add_argument("--out", default="work")
     tp.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
     tp.set_defaults(func=_timeseries_from_preds)
+
+    vf = sub.add_parser("vertex-features",
+                        help="Per-vertex summaries (whole-video mean, opening mean) of saved cortical predictions")
+    vf.add_argument("--preds", required=True, help="Folder of <video_id>.npz predictions")
+    vf.add_argument("--out", required=True, help="Output .npz")
+    vf.add_argument("--manifest", default="", help="Only these video_ids (default: all)")
+    vf.add_argument("--hook-seconds", type=float, default=5.0)
+    vf.add_argument("--no-areas", action="store_true", help="Skip the HCP-MMP1 area labels (needs tribev2)")
+    vf.set_defaults(func=_vertex_features)
 
     sc = sub.add_parser("subcortical-from-preds",
                         help="Region time series (accumbens, caudate, ...) from <out>/preds/*.npz "

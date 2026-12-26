@@ -178,3 +178,70 @@ def test_subcortical_section_in_report_and_cli(tmp_path):
           "--out", str(tmp_path / "run")])
     again = pd.read_csv(tmp_path / "run" / "subcortical_comparison_metrics.csv").set_index("feature_set")
     assert abs(again.loc["subcortical", "spearman"] - m.loc["subcortical", "spearman"]) < 0.02
+
+
+def _write_vertex_preds(folder, ts, n_vertices=120, seed=0):
+    """Fake cortical predictions: the first 20 vertices carry the planted valuation signal."""
+    rng = np.random.default_rng(seed)
+    folder.mkdir(parents=True, exist_ok=True)
+    for vid, g in ts.groupby("video_id"):
+        y = rng.normal(0, 0.3, size=(len(g), n_vertices)).astype(np.float32)
+        y[:, :20] += g["valuation_mpfc"].to_numpy(np.float32)[:, None]
+        TribePrediction(str(vid), y, g["t"].to_numpy(float), float(len(g))).save(folder / f"{vid}.npz")
+
+
+def test_vertex_section_in_report_and_cli(tmp_path):
+    from neuroengage.vertex import load_vertex_features, save_vertex_features, vertex_frame, vertex_summaries
+
+    manifest, ts = make_score_dataset(seed=15, n_creators=8, videos_per_creator=10)
+    preds = tmp_path / "preds"
+    _write_vertex_preds(preds, ts)
+    feats = vertex_summaries(preds, hook_seconds=5)
+    assert feats["mean"].shape == (len(manifest), 120) and feats["hook"].shape == feats["mean"].shape
+    # same definitions as the network features: whole-video mean and mean of the first 5 s
+    vid = feats["video_id"][0]
+    g = ts[ts["video_id"] == vid].sort_values("t")
+    one = TribePrediction.load(preds / f"{vid}.npz")
+    assert np.allclose(feats["mean"][0], one.preds.mean(axis=0), atol=1e-6)
+    assert np.allclose(feats["hook"][0], one.preds[(g["t"] < g["t"].min() + 5).to_numpy()].mean(axis=0), atol=1e-6)
+
+    labels = np.array(["A"] * 20 + ["B"] * 90 + [""] * 10)
+    path = save_vertex_features(tmp_path / "vf.npz", feats, labels=labels, hook_seconds=5)
+    loaded = load_vertex_features(path, ids=set(manifest["video_id"].head(50)))
+    assert len(loaded["video_id"]) == 50 and loaded["hook_seconds"] == 5
+    frame = vertex_frame(load_vertex_features(path))
+    assert {"vtx:mean:0", "vtx:hook:119", "area:mean:A", "area:hook:B"} <= set(frame.columns)
+    assert not any(c.endswith(":") for c in frame.columns)  # unlabelled vertices form no area
+    assert np.allclose(frame["area:mean:A"], feats["mean"][:, :20].mean(axis=1), atol=1e-5)
+
+    raw = _synthetic_raw(manifest, ts)
+    run_score_training(manifest, ts, ["ecr"], tmp_path / "out", hook_seconds=5, n_boot=50, n_perm=0,
+                       raw_features=raw, vertex_features=load_vertex_features(path))
+    m = pd.read_csv(tmp_path / "out" / "vertex_comparison_metrics.csv").set_index("feature_set")
+    assert {"baseline", "brain", "networks (mean+hook)", "areas (mean+hook)", "vertices (mean+hook)",
+            "avg(baseline,vertices)"} <= set(m.index)
+    assert m.loc["brain", "gain_vs_baseline"] == 0  # gains are relative to the network summary
+    assert m.loc["vertices (mean+hook)", "spearman"] > m.loc["baseline", "spearman"]
+    vs_raw = pd.read_csv(tmp_path / "out" / "vertex_vs_raw_metrics.csv").set_index("feature_set")
+    assert {"raw", "brain", "vertices (mean+hook)", "avg(raw,vertices)"} <= set(vs_raw.index)
+    report = (tmp_path / "out" / "report.md").read_text()
+    assert "Vertex-level brain predictions (exploratory" in report and "Against TRIBE's own inputs" in report
+    assert "gain_vs_brain" in report and "gain_vs_raw" in report
+
+    # a different opening window than the report's is refused, not silently mixed
+    save_vertex_features(tmp_path / "vf3.npz", feats, hook_seconds=3)
+    run_score_training(manifest, ts, ["ecr"], tmp_path / "mismatch", hook_seconds=5, n_boot=50, n_perm=0,
+                       vertex_features=load_vertex_features(tmp_path / "vf3.npz"))
+    assert "Skipped: the vertex summaries use a 3 s opening window" in (tmp_path / "mismatch" / "report.md").read_text()
+
+    # CLI: vertex-features (area labels need tribev2: skipped here) then train-scores --vertex-from
+    manifest.to_csv(tmp_path / "m.csv", index=False)
+    ts.to_csv(tmp_path / "ts.csv", index=False)
+    main(["vertex-features", "--preds", str(preds), "--manifest", str(tmp_path / "m.csv"),
+          "--out", str(tmp_path / "cli_vf.npz"), "--no-areas"])
+    main(["train-scores", "--manifest", str(tmp_path / "m.csv"), "--timeseries", str(tmp_path / "ts.csv"),
+          "--targets", "ecr", "--n-boot", "50", "--n-perm", "0", "--vertex-from", str(tmp_path / "cli_vf.npz"),
+          "--out", str(tmp_path / "run")])
+    again = pd.read_csv(tmp_path / "run" / "vertex_comparison_metrics.csv").set_index("feature_set")
+    assert "areas (mean+hook)" not in again.index
+    assert abs(again.loc["vertices (mean+hook)", "spearman"] - m.loc["vertices (mean+hook)", "spearman"]) < 1e-6

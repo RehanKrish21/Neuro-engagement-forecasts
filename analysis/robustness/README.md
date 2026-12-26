@@ -44,7 +44,10 @@ The exploratory models were **frozen before any confirmation data exists**: `fro
 
 **The gap between the AI features and the brain features is not about model choice or feature count.**
 
-**Still open:** a vertex-level TRIBE set, using all 20,484 predicted points rather than my 98-number network summary. It needs the saved TRIBE prediction files (a Kaggle CPU session), and it would show whether the summary or TRIBE itself loses the information.
+**Still open, ready to run (2026-12-26):** a vertex-level TRIBE set, using all 20,484 predicted points rather than my 98-number network summary. It would show whether the summary or TRIBE itself loses the information.
+- **How:** [`notebooks/kaggle_snapugc_vertex.ipynb`](../../notebooks/kaggle_snapugc_vertex.ipynb) re-reads the saved predictions on a Kaggle CPU session (about 15 minutes, no GPU). `neuroengage vertex-features` keeps each vertex's whole-video mean and first-5-s mean; `train-scores --vertex-from` compares 14 networks, 360 areas and 20,484 vertices, and all of them against TRIBE's raw inputs.
+- **Reading, fixed before the run:** vertex rows about equal to the 98-number set mean the summary is not the bottleneck. Clearly higher means it was. A higher vertex score would still not show brain-specific information, because TRIBE's last layer is linear and thousands of vertices can re-express its internal features.
+- **No result yet.**
 
 ## 5. Does TRIBE reproduce real brain responses to short clips? In-sample only; still open.
 

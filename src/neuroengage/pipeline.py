@@ -226,6 +226,7 @@ def run_score_training(
     audio_features: pd.DataFrame | None = None,
     recognition_features: pd.DataFrame | None = None,
     subcortical_ts: pd.DataFrame | None = None,
+    vertex_features: dict | None = None,
     sources: pd.DataFrame | None = None,
     precision_info: pd.DataFrame | None = None,
     n_perm: int = 200,
@@ -264,6 +265,10 @@ def run_score_training(
     exploratory section on content put into words (CLIP scene labels, on-screen
     text, title meaning), and a check of spoken-language features on videos
     that contain speech.
+
+    ``vertex_features`` (from :func:`neuroengage.vertex.load_vertex_features`)
+    adds an exploratory section that scores every cortical vertex, not the
+    98-number network summary.
 
     ``subcortical_ts`` (from :func:`neuroengage.tribe_runner.subcortical_from_preds`)
     adds an exploratory section on predicted subcortical responses (accumbens,
@@ -414,6 +419,15 @@ def run_score_training(
             video["video_id"].isin(set(subcortical_ts["video_id"].astype(str))).sum())
         (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
 
+    vertex_section: list[str] = []
+    if vertex_features is not None and len(vertex_features["video_id"]):
+        vertex_section = _vertex_comparison(video, vertex_features, raw_features, targets, sets, group_col,
+                                            normalize_within_group, hook_seconds, n_splits, seed, n_boot,
+                                            out_dir, ci)
+        info["n_videos_with_vertex"] = int(
+            video["video_id"].isin(set(np.asarray(vertex_features["video_id"], dtype=str))).sum())
+        (out_dir / "run_info.json").write_text(json.dumps(info, indent=2))
+
     pv = pd.DataFrame({
         "subset": pooled_df["subset"],
         "target": pooled_df["target"],
@@ -462,6 +476,7 @@ def run_score_training(
     parts += audio_section
     parts += rec_section
     parts += sub_section
+    parts += vertex_section
     for target in targets:
         parts += [f"## Largest standardized coefficients: {target} (baseline+brain ridge)", "",
                   _fmt(top[top.target == target].drop(columns="target")), ""]
@@ -726,6 +741,102 @@ def _subcortical_comparison(video, sub_ts, targets, sets, group_col, normalize_w
         f"{hook_seconds:g} s, `mean` = whole video. Uncorrected p-values, {len(rows)} rows.", "",
         _fmt(corr), "",
     ]
+
+
+def _vertex_comparison(video, feats, raw_features, targets, sets, group_col, normalize_within_group,
+                       hook_seconds, n_splits, seed, n_boot, out_dir, ci) -> list[str]:
+    """Exploratory: every cortical vertex vs the 98-number network summary (and vs TRIBE's inputs)."""
+    from .vertex import AREA_PREFIX, PREFIX, vertex_frame
+
+    title = "## Vertex-level brain predictions (exploratory, added 2026-12-26)"
+    saved_hook = feats.get("hook_seconds")
+    if saved_hook is not None and abs(saved_hook - hook_seconds) > 1e-6:
+        return [title, "", f"Skipped: the vertex summaries use a {saved_hook:g} s opening window but this report "
+                f"uses {hook_seconds:g} s. Re-run `vertex-features --hook-seconds {hook_seconds:g}`.", ""]
+    frame = vertex_frame(feats)
+    data = video.merge(frame, on="video_id")
+    if len(data) < MIN_RAW_VIDEOS:
+        return [title, "", f"Skipped: only {len(data)} videos have vertex summaries (need {MIN_RAW_VIDEOS}).", ""]
+    vtx = [c for c in frame.columns if c.startswith(PREFIX)]
+    areas = [c for c in frame.columns if c.startswith(AREA_PREFIX)]
+    compact = [c for c in sets["brain"] if c.endswith(COMPACT_STATS)]
+    k = len(sets["brain"])
+    pca = f"pca{k}_ridge"
+    fsets = {"baseline": sets["baseline"], "brain": sets["brain"], "networks (mean+hook)": compact}
+    models = {"baseline": "ridge", "brain": "ridge", "networks (mean+hook)": "ridge"}
+    if areas:
+        fsets["areas (mean+hook)"], models["areas (mean+hook)"] = areas, "ridge_full"
+    fsets["vertices (mean+hook)"], models["vertices (mean+hook)"] = vtx, "ridge_full"
+    if len(data) * (n_splits - 1) // n_splits > k < len(vtx):
+        fsets[f"vertices, {k} components"], models[f"vertices, {k} components"] = vtx, pca
+    ensembles = {"avg(baseline,brain)": ("baseline", "brain"),
+                 "avg(baseline,vertices)": ("baseline", "vertices (mean+hook)")}
+
+    def run(d, fs, ms, ens, reference, name):
+        tables = []
+        for target in targets:
+            col = target
+            if group_col and normalize_within_group:
+                col = f"{target}__group_z"
+                d[col] = creator_normalize(d, target, creator_col=group_col).to_numpy()
+            res = evaluate_video_model(d, col, fs, group_col=group_col, n_splits=n_splits, seed=seed,
+                                       ensembles=ens, set_models=ms)
+            res.oof_predictions.to_csv(out_dir / f"oof_{name}_{target}.csv", index=False)
+            tables.append(pooled_metrics(res.oof_predictions, baseline=reference, n_boot=n_boot, seed=seed)
+                          .assign(target=target))
+        return pd.concat(tables, ignore_index=True)
+
+    def view(t, reference):
+        v = _metrics_view(t, ci)
+        return v.rename(columns={"gain_vs_baseline": f"gain_vs_{reference}"})
+
+    t = run(data, fsets, models, ensembles, "brain", "vertex")
+    t.to_csv(out_dir / "vertex_comparison_metrics.csv", index=False)
+    try:
+        from .plots import plot_pooled
+
+        plot_pooled(t.assign(subset="vertex"), out_dir / "vertex_comparison.png",
+                    title=f"All cortical vertices vs the network summary ({len(data)} videos)")
+    except ImportError:
+        pass
+    n_vertices = len(vtx) // 2
+    parts = [
+        title, "",
+        f"{len(data)} videos. `brain` ({k}): the network summary used everywhere else in this report. "
+        f"`networks (mean+hook)` ({len(compact)}): the same networks with only the whole-video mean and the mean "
+        f"of the first {hook_seconds:g} s. "
+        + (f"`areas (mean+hook)` ({len(areas)}): the same two summaries for each of {len(areas) // 2} "
+           "HCP-MMP1 cortical areas. " if areas else "")
+        + f"`vertices (mean+hook)` ({len(vtx):,}): the same two summaries for each of TRIBE's {n_vertices:,} "
+        "cortical vertices, with a ridge model whose shrinkage is tuned inside each training fold. "
+        + (f"`vertices, {k} components`: the vertex summaries compressed to {k} principal components fitted inside "
+           "each training fold, so the model has as many inputs as `brain`. " if pca in models.values() else "")
+        + "Gains are relative to `brain`. Not part of the pre-registered test.", "",
+        "**How to read it (written before the first run).** If the vertex rows score about the same as `brain`, "
+        "the network summary is not what loses information, and the gap to TRIBE's raw inputs comes from TRIBE's "
+        "output itself. If they score clearly higher, the summary was the bottleneck. A higher vertex score still "
+        "would not show that the information is brain-specific: TRIBE's last layer is linear, so thousands of "
+        "vertices can re-express the model's internal features.", "",
+        "![vertex comparison](vertex_comparison.png)", "", _fmt(view(t, "brain")), "",
+    ]
+    if raw_features is not None and len(raw_features):
+        raw = raw_features.assign(video_id=raw_features["video_id"].astype(str))
+        raw_cols = [c for c in raw.columns if c.startswith("raw:")]
+        with_raw = data.merge(raw[["video_id", *raw_cols]], on="video_id")
+        if len(with_raw) >= MIN_RAW_VIDEOS and raw_cols:
+            keep = [n for n in fsets if n != "baseline" and not n.startswith("networks")]
+            rsets = {"raw": raw_cols, **{n: fsets[n] for n in keep}}
+            rmodels = {"raw": "ridge_wide", **{n: models[n] for n in keep}}
+            rt = run(with_raw, rsets, rmodels, {"avg(raw,vertices)": ("raw", "vertices (mean+hook)"),
+                                                "avg(raw,brain)": ("raw", "brain")}, "raw", "vertex_vs_raw")
+            rt.to_csv(out_dir / "vertex_vs_raw_metrics.csv", index=False)
+            parts += [
+                "### Against TRIBE's own inputs", "",
+                f"The {len(with_raw)} of these videos that also have saved raw inputs (`raw`, {len(raw_cols):,} "
+                "numbers, as in the raw-feature section). Gains are relative to `raw`.", "",
+                _fmt(view(rt, "raw")), "",
+            ]
+    return parts
 
 
 def _raw_comparison(video, raw_features, targets, sets, group_col, normalize_within_group,

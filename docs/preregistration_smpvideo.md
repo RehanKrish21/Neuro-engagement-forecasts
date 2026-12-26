@@ -84,3 +84,4 @@ Each feature of the opening is correlated (Spearman) with popularity across all 
   - **One stated expectation:** following Tong et al. (2020), a higher predicted accumbens response in the first 5 s goes with higher popularity (positive Spearman correlation).
   - **Control:** the checkpoint also predicts the lateral ventricles, which hold no grey matter. If their features predict popularity as well as the seven regions' do, the subcortical result is read as a re-expression of TRIBE's inputs, not as region-specific signal.
   - **Coverage:** only videos predicted from run 2 on have subcortical predictions, so this section may cover fewer videos than the primary test.
+- **2026-12-26, addition (exploratory): vertex-level comparison.** Written before run 2. The report also scores every cortical vertex (whole-video mean and first-5-s mean of each of 20,484 points) against the 98-number network summary and TRIBE's raw inputs. Exploratory; the primary test is unchanged.
