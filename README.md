@@ -98,7 +98,7 @@ The findings above were exploratory. Before any new data existed, I froze the tr
 
 - **The core findings hold on genuinely new data:** what the opening *shows* (CLIP, scene labels) predicts the hook, and the "what hooks people" pattern replicates.
 - **Two claims didn't survive:** sound did not add to vision on fresh videos, and titles do carry some signal.
-- **The brain claims** (Tier B) need TRIBE runs on these videos.
+- **The brain claims** (Tier B) need TRIBE runs on these videos. The procedure is [written down](docs/confirmation_claims.md#tier-b-procedure-written-2026-12-28-before-any-tier-b-data-exists) and the notebook is ready; nothing has been scored yet.
 
 ### Does TRIBE reproduce real brain responses to short clips? Only an in-sample check so far
 
@@ -395,6 +395,7 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Anatomy of the hook: interpretable features + second-by-second analysis
 - [x] Subcortical predictions (Meta's `tribev2-subcortical` checkpoint) alongside the cortical ones (v0.17.0)
 - [ ] First results with subcortical predictions (next SMP-Video run), with the ventricle control
+- [ ] Locked confirmation, Tier B: the brain claims on the 595 fresh videos (procedure fixed and notebook ready, v0.19.0)
 - [ ] Vertex-level check: all 20,484 predicted points vs the 98-number summary (code and CPU notebook ready, v0.18.0)
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 
@@ -422,7 +423,7 @@ src/neuroengage/
 notebooks/colab_snapugc.ipynb   Colab: install → smoke test → SnapUGC run on a GPU
 notebooks/kaggle_snapugc.ipynb  Kaggle: same, plus background 'Save & Run All' runs
 notebooks/kaggle_smpvideo.ipynb Kaggle: second dataset (TikTok popularity, creator-held-out)
-notebooks/kaggle_snapugc_confirm.ipynb  Kaggle (CPU): locked confirmation on 600 never-used SnapUGC videos
+notebooks/kaggle_snapugc_confirm.ipynb  Kaggle: locked confirmation on never-used SnapUGC videos (Stage A: content, CPU; Stage B: brain claims, GPU)
 notebooks/kaggle_bmd_tribe.ipynb       Kaggle (GPU): TRIBE on BOLD Moments test clips (validation vs real fMRI)
 notebooks/kaggle_snapugc_vertex.ipynb  Kaggle (CPU): every cortical vertex vs the 98-number network summary
 cloud/modal_app.py              Modal: same pipeline, sharded across several GPUs

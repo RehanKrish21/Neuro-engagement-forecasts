@@ -53,11 +53,25 @@ def _snapugc_prepare(args) -> None:
     excluded = _excluded(getattr(args, "exclude_ids", ""))
     if excluded:
         labels = labels[~labels["video_id"].isin(excluded)]
+    only = _only(getattr(args, "only_ids", ""))
+    if only is not None:
+        labels = labels[labels["video_id"].isin(only)]
     manifest = build_manifest(labels, args.videos_dir, n=args.n, seed=args.seed,
                               include_ids=done_ids(args.done_dir))
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     manifest.to_csv(args.out, index=False)
     print(f"Wrote {len(manifest)} videos to {args.out}")
+
+
+def _only(spec: str) -> set[str] | None:
+    """IDs to restrict to: 'snapugc-confirm' (the Tier A confirmation videos) or a file with one ID per line."""
+    if not spec:
+        return None
+    if spec == "snapugc-confirm":
+        from .confirm import confirm_ids
+
+        return confirm_ids()
+    return {ln.strip() for ln in Path(spec).read_text().splitlines() if ln.strip() and not ln.startswith("#")}
 
 
 def _excluded(spec: str) -> set[str]:
@@ -86,6 +100,51 @@ def _confirm_snapugc(args) -> None:
     print(report(res))
 
 
+def _confirm_snapugc_brain(args) -> None:
+    import json
+
+    from .confirm import brain_report, run_brain_confirmation
+
+    unavailable: set[str] = set()
+    for f in filter(None, args.unavailable.split(",")):
+        if Path(f).exists():
+            unavailable |= set(pd.read_csv(f, dtype={"video_id": str})["video_id"])
+    sub = load_table(args.subcortical) if args.subcortical else None
+    res = run_brain_confirmation(load_table(args.timeseries), unavailable=unavailable,
+                                 subcortical_ts=sub, n_boot=args.n_boot)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    status = {k: res[k] for k in ("scored", "n_tier_a", "n_with_brain", "n_unavailable", "n_pending")}
+    if res["scored"]:
+        status["verdicts"] = res["verdicts"]
+        (out / "tier_b_report.md").write_text(brain_report(res))
+        res["alone"].to_csv(out / "tier_b_alone.csv", index=False)
+        res["adds_to_metadata"].to_csv(out / "tier_b_adds_to_metadata.csv", index=False)
+        res["vs_brain"].to_csv(out / "tier_b_clip_vs_brain.csv", index=False)
+        res["predictions"].to_csv(out / "tier_b_predictions.csv", index=False)
+        if res["subcortical"] is not None:
+            res["subcortical"].to_csv(out / "tier_b_subcortical_exploratory.csv", index=False)
+    else:
+        status["reason"] = res["reason"]
+    (out / "tier_b_status.json").write_text(json.dumps(status, indent=2))
+    print(brain_report(res))
+
+
+def _confirm_snapugc_nacc(args) -> None:
+    import json
+
+    from .confirm import nacc_report, run_nacc_confirmation
+
+    res = run_nacc_confirmation(args.recognition_dir, args.bmd_emb, n_boot=args.n_boot)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    if res["scored"]:
+        (out / "tier_b4_report.md").write_text(nacc_report(res))
+        res["predictions"].to_csv(out / "tier_b4_predictions.csv", index=False)
+    (out / "tier_b4_status.json").write_text(json.dumps({k: v for k, v in res.items() if k != "predictions"}, indent=2))
+    print(nacc_report(res))
+
+
 def _snapugc_download(args) -> None:
     from .snapugc import done_ids, download_videos, load_labels, sample_candidates
 
@@ -96,6 +155,10 @@ def _snapugc_download(args) -> None:
         before = len(labels)
         labels = labels[~labels["video_id"].isin(excluded)]
         print(f"Excluded {before - len(labels)} previously used videos")
+    only = _only(getattr(args, "only_ids", ""))
+    if only is not None:
+        labels = labels[labels["video_id"].isin(only)]
+        print(f"Restricted to {len(labels)} of {len(only)} listed videos")
     done = done_ids(args.done_dir) & set(labels["video_id"])
     need = max(args.n - len(done), 0)
     if done:
@@ -436,6 +499,7 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--out", default="work/snapugc_manifest.csv")
     sp.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: always include them")
     sp.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to include")
+    sp.add_argument("--only-ids", default="", help="'snapugc-confirm' or a file of IDs: use only these videos")
     sp.set_defaults(func=_snapugc_prepare)
 
     sd = sub.add_parser("snapugc-download", help="Download a stratified sample of SnapUGC videos")
@@ -448,6 +512,7 @@ def main(argv: list[str] | None = None) -> None:
     sd.add_argument("--id-col", default="")
     sd.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: skip those videos")
     sd.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to sample")
+    sd.add_argument("--only-ids", default="", help="'snapugc-confirm' or a file of IDs: download only these videos")
     sd.add_argument("--redownload-done", action="store_true",
                     help="Also fetch video files for videos processed in earlier runs (for audio features)")
     sd.add_argument("--mirror", default="", choices=["", "tcm03"],
@@ -576,6 +641,25 @@ def main(argv: list[str] | None = None) -> None:
     cf.add_argument("--n-boot", type=int, default=2000)
     cf.add_argument("--out", required=True)
     cf.set_defaults(func=_confirm_snapugc)
+
+    cb = sub.add_parser("confirm-snapugc-brain",
+                        help="Locked confirmation (Tier B, claims B1-B3): the frozen brain model on the Tier A videos, "
+                             "scored only once TRIBE has been tried on all of them")
+    cb.add_argument("--timeseries", required=True, help="TRIBE network time series of the confirmation videos")
+    cb.add_argument("--unavailable", default="",
+                    help="Comma-separated CSVs (column video_id): videos that could not be downloaded or failed in TRIBE")
+    cb.add_argument("--subcortical", default="", help="subcortical_timeseries table (exploratory section)")
+    cb.add_argument("--n-boot", type=int, default=2000)
+    cb.add_argument("--out", required=True)
+    cb.set_defaults(func=_confirm_snapugc_brain)
+
+    cn = sub.add_parser("confirm-snapugc-nacc",
+                        help="Locked confirmation, claim B4: the real-fMRI reward readout on the Tier A videos (no GPU)")
+    cn.add_argument("--recognition-dir", required=True, help="Tier A recognition features")
+    cn.add_argument("--bmd-emb", required=True, help="bmd_clip_embeddings.npz (embed-clips on the BOLD Moments clips)")
+    cn.add_argument("--n-boot", type=int, default=2000)
+    cn.add_argument("--out", required=True)
+    cn.set_defaults(func=_confirm_snapugc_nacc)
 
     sf = sub.add_parser("smp-fetch", help="Download SMP-Video files and keep only their opening seconds")
     sf.add_argument("--manifest", required=True)

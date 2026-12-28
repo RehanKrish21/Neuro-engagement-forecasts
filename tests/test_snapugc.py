@@ -241,3 +241,32 @@ def test_redownload_done_fetches_earlier_videos(tmp_path, monkeypatch):
         assert set(ids[:4]) <= on_disk and len(on_disk - set(ids[:4])) == 2
     finally:
         server.shutdown()
+
+
+def test_only_ids_downloads_and_lists_exactly_those_videos(tmp_path, monkeypatch):
+    src = tmp_path / "cdn"
+    src.mkdir()
+    mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 300
+    ids = [f"vid{i:03d}" for i in range(30)]
+    wanted = ids[3:11]                                      # 8 listed videos
+    for v in ids:
+        if v != wanted[0]:                                  # one listed video is gone from the CDN
+            (src / f"{v}.bin").write_bytes(mp4)
+    server, base = _serve(src, monkeypatch)
+    try:
+        pd.DataFrame({"Id": ids, "ECR": np.linspace(0, 1, 30), "Title": "t", "Description": "",
+                      "Download_link": [f"{base}/{v}.bin" for v in ids]}).to_csv(tmp_path / "labels.csv", index=False)
+        (tmp_path / "only.txt").write_text("\n".join(wanted) + "\n")
+        preds = tmp_path / "preds"
+        preds.mkdir()
+        (preds / f"{wanted[1]}.npz").write_bytes(b"")       # already predicted: not downloaded again
+        vids = tmp_path / "videos"
+        common = ["--labels", str(tmp_path / "labels.csv"), "--videos-dir", str(vids), "--n", str(len(wanted)),
+                  "--only-ids", str(tmp_path / "only.txt"), "--done-dir", str(preds)]
+        main(["snapugc-download", *common])
+        assert {p.stem for p in vids.glob("*.mp4")} == set(wanted[2:])
+        main(["snapugc-prepare", *common, "--out", str(tmp_path / "m.csv")])
+        manifest = pd.read_csv(tmp_path / "m.csv", dtype={"video_id": str})
+        assert set(manifest["video_id"]) == set(wanted[1:])  # predicted + downloaded, never an unlisted video
+    finally:
+        server.shutdown()

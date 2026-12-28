@@ -15,7 +15,7 @@ Written 2026-12-03, **before any confirmation data exists**. Most findings after
 - **New videos:** **600 new SnapUGC training videos**, none of them among the 1,500 in run 4's manifest (which includes every earlier run). They are sampled proportionally across ECR deciles with **seed 7**, downloaded through the same official-link-then-mirror route, and their features come from the same `recognition-extract` and `audio-extract` code.
 - **Duration:** with no TRIBE run, length comes from the video file (`ffprobe`), not TRIBE's trimmed rows. The two differ by under a second.
 - **Analysed once.** All claims are reported whatever they show.
-- **How:** `notebooks/kaggle_snapugc_confirm.ipynb` (CPU only), which runs `neuroengage confirm-snapugc`. It refuses a model file whose SHA-256 differs, and any video in `neuroengage/data/snapugc_used_ids.txt` (all 1,500 videos of runs 1–4).
+- **How:** `notebooks/kaggle_snapugc_confirm.ipynb` (Stage A, CPU only), which runs `neuroengage confirm-snapugc`. It refuses a model file whose SHA-256 differs, and any video in `neuroengage/data/snapugc_used_ids.txt` (all 1,500 videos of runs 1–4).
 
 ## Claims and decision rules
 
@@ -66,3 +66,20 @@ Anything between "confirmed" and "refuted" is reported as **inconclusive**.
 - AST alone scored 0.35 (0.40 in run 4).
 - The two directions that failed, indoor scenes and dancing, were near zero (ρ = +0.02 each).
 - Tier B (brain claims) awaits TRIBE runs on these videos.
+
+## Tier B procedure (written 2026-12-28, before any Tier B data exists)
+
+No TRIBE prediction for these videos exists yet, and B4 has not been computed. This section fixes how Tier B will be run, so that nothing is chosen after seeing it. The claims and decision rules above are unchanged.
+
+- **Videos:** exactly the 595 Tier A videos. No new sample is drawn (`snapugc-download --only-ids snapugc-confirm`).
+- **Metadata and CLIP predictions:** the ones Tier A published (`docs/results/confirmation/confirmation_predictions.csv`, copied into the package). B2 and B3 therefore compare the brain model against the same numbers as the Tier A table.
+- **Brain model:** the frozen `brain` model, applied unchanged to the same 98 network features (first-5-s window).
+- **TRIBE settings:** half precision (`fp16`), as for the 809 of run 4's 1,340 videos whose precision was recorded.
+- **When B1–B3 are scored:** once, and only after TRIBE has been tried on every Tier A video.
+  - A video counts as tried when it has a prediction, could not be downloaded again, or failed in TRIBE.
+  - Until then the code computes no statistic (`confirm-snapugc-brain` only reports how many videos remain).
+  - If fewer than 500 videos end up with predictions, Tier B is reported as not completed.
+- **B4 needs no TRIBE run,** despite the table heading: the readout is applied to the videos' CLIP image embeddings, which Tier A already extracted. It is scored separately (`confirm-snapugc-nacc`), on every Tier A video with an embedding.
+  - **Same readout:** it is refitted from the BOLD Moments clip embeddings with the original recipe (`fit_nacc_readout`). The refit must reproduce the held-out correlation recorded when it was first fitted (r = 0.192, within 0.002). If it does not, B4 is not scored.
+- **Not a claim:** the same run also saves predictions from Meta's subcortical TRIBE checkpoint. Their correlations with ECR are reported as exploratory.
+- **How:** `notebooks/kaggle_snapugc_confirm.ipynb`, Stage B. It needs about 17–20 GPU hours, so two sessions; predictions carry over between them.
