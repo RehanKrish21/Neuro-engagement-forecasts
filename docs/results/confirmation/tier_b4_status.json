@@ -1,0 +1,11 @@
+{
+  "scored": true,
+  "verdict": "confirmed",
+  "n_videos": 595,
+  "n_tier_a": 595,
+  "spearman": -0.28750215161319803,
+  "ci_lo": -0.36044439302969933,
+  "ci_hi": -0.20933798686254962,
+  "readout_held_out_r": 0.1924191564321518,
+  "readout_n_train": 1000
+}

@@ -98,7 +98,8 @@ The findings above were exploratory. Before any new data existed, I froze the tr
 
 - **The core findings hold on genuinely new data:** what the opening *shows* (CLIP, scene labels) predicts the hook, and the "what hooks people" pattern replicates.
 - **Two claims didn't survive:** sound did not add to vision on fresh videos, and titles do carry some signal.
-- **The brain claims** (Tier B) need TRIBE runs on these videos. The procedure is [written down](docs/confirmation_claims.md#tier-b-procedure-written-2026-12-28-before-any-tier-b-data-exists) and the notebook is ready; nothing has been scored yet.
+- **The real-fMRI reward readout goes against the hook: ✅ confirmed** (claim B4). On the 595 fresh videos, ρ = **−0.288** [−0.360, −0.209]; the exploratory value was −0.27 ([report](docs/results/confirmation/tier_b4_report.md)). The readout itself is weak (held-out r = 0.19 against measured accumbens responses).
+- **The three TRIBE claims** (B1–B3) are in progress: 392 of the 595 videos have predictions after the first GPU session. By the [procedure fixed in advance](docs/confirmation_claims.md#tier-b-procedure-written-2026-12-28-before-any-tier-b-data-exists), nothing is scored until every video has been tried.
 
 ### Does TRIBE reproduce real brain responses to short clips? Only an in-sample check so far
 
@@ -395,7 +396,8 @@ Elsewhere (any GPU box), the same split works by hand: `neuroengage extract --sh
 - [x] Anatomy of the hook: interpretable features + second-by-second analysis
 - [x] Subcortical predictions (Meta's `tribev2-subcortical` checkpoint) alongside the cortical ones (v0.17.0)
 - [ ] First results with subcortical predictions (next SMP-Video run), with the ventricle control
-- [ ] Locked confirmation, Tier B: the brain claims on the 595 fresh videos (procedure fixed and notebook ready, v0.19.0)
+- [x] Locked confirmation, claim B4: real-fMRI reward readout vs the hook on 595 fresh videos (confirmed, ρ = −0.29)
+- [ ] Locked confirmation, claims B1–B3: TRIBE on the 595 fresh videos (392 done after session 1; scored once all are tried)
 - [ ] Vertex-level check: all 20,484 predicted points vs the 98-number summary (code and CPU notebook ready, v0.18.0)
 - [ ] Per-second "drop-off risk" visualizer synced to video playback
 

@@ -83,3 +83,14 @@ No TRIBE prediction for these videos exists yet, and B4 has not been computed. T
   - **Same readout:** it is refitted from the BOLD Moments clip embeddings with the original recipe (`fit_nacc_readout`). The refit must reproduce the held-out correlation recorded when it was first fitted (r = 0.192, within 0.002). If it does not, B4 is not scored.
 - **Not a claim:** the same run also saves predictions from Meta's subcortical TRIBE checkpoint. Their correlations with ECR are reported as exploratory.
 - **How:** `notebooks/kaggle_snapugc_confirm.ipynb`, Stage B. It needs about 17–20 GPU hours, so two sessions; predictions carry over between them.
+
+## Results, Tier B
+
+**B4, scored 2026-12-31: confirmed** ([report](results/confirmation/tier_b4_report.md), [per-video predictions](results/confirmation/tier_b4_predictions.csv)).
+
+- ρ(predicted NAcc response, ECR) = **−0.288** [−0.360, −0.209] on all 595 Tier A videos. The whole interval is below 0. The exploratory value on the 1,340 run-4 videos was −0.27.
+- The refitted readout reproduced the recorded held-out correlation (r = 0.19241916, difference 4e-9), so it is the same readout.
+- Scored with `confirm-snapugc-nacc` on the CLIP embeddings Tier A extracted and the BOLD Moments clip embeddings. No TRIBE prediction was used.
+- What it does not show: the readout predicts measured accumbens responses only weakly (held-out r = 0.19), and it reads the videos through CLIP embeddings. Nobody's brain was measured on these videos.
+
+**B1–B3: not scored yet.** After the first GPU session (2026-12-31), 392 of the 595 videos have TRIBE predictions, 5 failed in TRIBE (its word-to-sentence matching step), and 198 are still to run. No statistic has been computed on the 392.
