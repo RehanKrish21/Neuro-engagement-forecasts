@@ -70,3 +70,61 @@ def test_pattern_shift_detects_state_change():
 def test_shape_mismatch_raises():
     with pytest.raises(ValueError, match="vertices"):
         network_timeseries(np.zeros((4, 10)), {"x": np.ones(11, bool)})
+
+
+def test_atlas_files_come_from_a_backup_source_and_are_checksum_checked(tmp_path, monkeypatch):
+    import hashlib
+
+    import pytest
+
+    from neuroengage.rois import HCP_ANNOT_FILES, ensure_hcp_annot
+
+    good, bad = b"real atlas bytes", b"something else"
+    md5 = hashlib.md5(good).hexdigest()
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "good.bin").write_bytes(good)
+    (tmp_path / "web" / "bad.bin").write_bytes(bad)
+    refused = (tmp_path / "web" / "missing.bin").as_uri()   # stands in for the address that answers 403
+    files = {"lh.X.annot": (md5, (refused, (tmp_path / "web" / "bad.bin").as_uri(), (tmp_path / "web" / "good.bin").as_uri()))}
+    monkeypatch.delenv("NEUROENGAGE_ATLAS_DIR", raising=False)
+
+    # first address refused, second gives the wrong file, third is accepted
+    origins = ensure_hcp_annot(tmp_path / "label", files=files, search=())
+    assert (tmp_path / "label" / "lh.X.annot").read_bytes() == good and origins[0].endswith("good.bin")
+    assert ensure_hcp_annot(tmp_path / "label", files=files, search=()) == ["lh.X.annot: already there"]
+
+    # a copy saved by an earlier run is used before any download; a corrupt one on disk is replaced
+    saved = tmp_path / "input" / "earlier_run" / "atlas"
+    saved.mkdir(parents=True)
+    (saved / "lh.X.annot").write_bytes(good)
+    (tmp_path / "label2").mkdir()
+    (tmp_path / "label2" / "lh.X.annot").write_bytes(bad)
+    origins = ensure_hcp_annot(tmp_path / "label2", files={"lh.X.annot": (md5, (refused,))}, search=(str(tmp_path / "input"),))
+    assert "earlier_run" in origins[0] and (tmp_path / "label2" / "lh.X.annot").read_bytes() == good
+
+    # nothing usable: a clear error and no file left behind
+    with pytest.raises(RuntimeError, match="Could not get lh.X.annot"):
+        ensure_hcp_annot(tmp_path / "label3", files={"lh.X.annot": (md5, (refused, (tmp_path / "web" / "bad.bin").as_uri()))}, search=())
+    assert not list((tmp_path / "label3").iterdir())
+
+    # the shipped table: MNE's two files, each with a second address
+    assert set(HCP_ANNOT_FILES) == {"lh.HCPMMP1.annot", "rh.HCPMMP1.annot"}
+    assert all(len(md5) == 32 and len(urls) >= 2 for md5, urls in HCP_ANNOT_FILES.values())
+
+
+def test_labels_read_straight_from_annot_files(tmp_path, monkeypatch):
+    import pytest
+
+    fs = pytest.importorskip("nibabel.freesurfer")
+    import neuroengage.rois as rois
+
+    n = 30
+    ctab = np.array([[25, 5, 25, 0], [220, 20, 10, 0], [20, 30, 140, 0]])
+    for hemi, side in (("lh", "L"), ("rh", "R")):
+        idx = np.arange(n) % 3
+        fs.write_annot(str(tmp_path / f"{hemi}.HCPMMP1.annot"), idx, ctab, ["???", f"{side}_V1_ROI", f"{side}_10pp_ROI"],
+                       fill_ctab=True)
+    monkeypatch.setitem(rois._FSAVERAGE_VERTICES_PER_HEMI, "tiny", 12)
+    labels = rois.hcp_labels_from_annot(tmp_path, "tiny")
+    # left then right, only the first 12 vertices of each, names as TRIBE's helper writes them
+    assert len(labels) == 24 and list(labels[:3]) == ["?", "V1", "10pp"] and list(labels[12:15]) == ["?", "V1", "10pp"]

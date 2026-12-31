@@ -157,21 +157,118 @@ def _pattern_shift(preds: np.ndarray) -> np.ndarray:
     return shift
 
 
+# The two HCP-MMP1 annotation files MNE downloads for TRIBE v2's helper: the MD5 MNE pins, then where
+# to get the file. MNE only knows the first address, which sometimes refuses automated downloads
+# (HTTP 403); the second is the same file in the same host's storage.
+HCP_ANNOT_FILES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "lh.HCPMMP1.annot": ("46a102b59b2fb1bb4bd62d51bf02e975", (
+        "https://ndownloader.figshare.com/files/5528816",
+        "https://s3-eu-west-1.amazonaws.com/pfigshare-u-files/5528816/lh.HCPMMP1.annot")),
+    "rh.HCPMMP1.annot": ("75e96b331940227bbcb07c1c791c2463", (
+        "https://ndownloader.figshare.com/files/5528819",
+        "https://s3-eu-west-1.amazonaws.com/pfigshare-u-files/5528819/rh.HCPMMP1.annot")),
+}
+HCP_ANNOT_SEARCH = ("/kaggle/input",)   # copies saved by an earlier run (plus $NEUROENGAGE_ATLAS_DIR)
+
+
+def ensure_hcp_annot(label_dir, files: dict | None = None, search: tuple[str, ...] | None = None,
+                     timeout: float = 60.0) -> list[str]:
+    """Put the HCP-MMP1 annotation files into ``label_dir`` if they are missing.
+
+    Sources, in order: a copy under ``search`` or ``$NEUROENGAGE_ATLAS_DIR``, then each download
+    address. A copy is accepted only if its MD5 is the one MNE pins, so every source gives the
+    identical atlas. Returns where each file came from; raises if a file could not be obtained.
+    """
+    import hashlib
+    import os
+    import urllib.request
+    from pathlib import Path
+
+    files = HCP_ANNOT_FILES if files is None else files
+    roots = [r for r in (os.environ.get("NEUROENGAGE_ATLAS_DIR"), *(HCP_ANNOT_SEARCH if search is None else search)) if r]
+    label_dir = Path(label_dir)
+    label_dir.mkdir(parents=True, exist_ok=True)
+    origins = []
+    for name, (md5, urls) in files.items():
+        dest = label_dir / name
+        if dest.exists() and hashlib.md5(dest.read_bytes()).hexdigest() == md5:
+            origins.append(f"{name}: already there")
+            continue
+        local = [p.as_uri() for r in roots if Path(r).is_dir() for p in sorted(Path(r).rglob(name))]
+        errors = []
+        for src in (*local, *urls):
+            try:
+                req = urllib.request.Request(src, headers={"User-Agent": "Mozilla/5.0 (neuroengage atlas fetch)"})
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = resp.read()
+                if hashlib.md5(data).hexdigest() != md5:
+                    raise ValueError("checksum mismatch")
+                tmp = dest.with_name(dest.name + ".part")
+                tmp.write_bytes(data)
+                tmp.replace(dest)
+                origins.append(f"{name}: {src}")
+                break
+            except Exception as exc:
+                errors.append(f"{src}: {type(exc).__name__}: {exc}")
+        else:
+            raise RuntimeError(f"Could not get {name}. Tried: " + " | ".join(errors))
+    return origins
+
+
+_FSAVERAGE_VERTICES_PER_HEMI = {"fsaverage3": 642, "fsaverage4": 2562, "fsaverage5": 10242,
+                                "fsaverage6": 40962, "fsaverage": 163842}
+
+
+def hcp_labels_from_annot(label_dir, mesh: str = "fsaverage5") -> np.ndarray:
+    """Per-vertex area names read straight from the two annotation files in ``label_dir``.
+
+    Gives what TRIBE v2's ``get_hcp_vertex_labels`` gives (same names, same vertex order) without
+    MNE's 1.6 GB sample dataset: fsaverage meshes are nested, so the first vertices of the full
+    mesh are the coarser mesh. Needs ``nibabel``.
+    """
+    from pathlib import Path
+
+    import nibabel.freesurfer as fs
+
+    n = _FSAVERAGE_VERTICES_PER_HEMI[mesh]
+    out = []
+    for hemi in ("lh", "rh"):
+        idx, _, names = fs.read_annot(str(Path(label_dir) / f"{hemi}.HCPMMP1.annot"))
+        if (idx < 0).any():
+            raise ValueError(f"{hemi}.HCPMMP1.annot has vertices without an area")
+        names = [(x.decode() if isinstance(x, bytes) else str(x))[2:].replace("_ROI", "") for x in names]
+        out += [names[i] for i in idx[:n]]
+    return np.asarray(out, dtype=object)
+
+
 def load_hcp_vertex_labels(mesh: str = "fsaverage5") -> np.ndarray:
     """Per-vertex HCP-MMP1 area names for ``mesh`` (left then right hemisphere).
 
-    Uses TRIBE v2's own helper, so the vertex order matches its predictions.
-    Needs ``tribev2`` installed with its plotting extras (``mne``); the
-    parcellation is downloaded on first use.
+    First choice: TRIBE v2's own helper (needs ``tribev2`` with ``mne``), after the annotation
+    files have been fetched by :func:`ensure_hcp_annot`, which knows a second download address.
+    If that fails (it also downloads MNE's sample dataset from another host), the files are read
+    directly with :func:`hcp_labels_from_annot`, which gives the same labels.
     """
-    try:
+    from pathlib import Path
+
+    try:  # pragma: no cover - needs tribev2, mne and its sample data
+        import mne
         from tribev2.utils import get_hcp_vertex_labels
-    except ImportError as exc:  # pragma: no cover - depends on optional install
-        raise ImportError(
-            "load_hcp_vertex_labels needs the tribev2 package. Install it from "
-            "https://github.com/facebookresearch/tribev2 (see README)."
-        ) from exc
-    return np.asarray(get_hcp_vertex_labels(mesh=mesh, combine=False), dtype=object)
+
+        label_dir = Path(mne.datasets.sample.data_path()) / "subjects" / "fsaverage" / "label"
+        try:
+            for origin in ensure_hcp_annot(label_dir):
+                print("Brain atlas file", origin, flush=True)
+        except Exception as exc:
+            print(f"Brain atlas: backup sources failed ({exc}); trying MNE's own download", flush=True)
+        return np.asarray(get_hcp_vertex_labels(mesh=mesh, combine=False), dtype=object)
+    except Exception as exc:
+        print(f"Brain atlas: TRIBE's helper failed ({type(exc).__name__}: {str(exc)[:200]}); "
+              "reading the atlas files directly", flush=True)
+    own = Path.home() / ".cache" / "neuroengage" / "atlas"
+    for origin in ensure_hcp_annot(own):
+        print("Brain atlas file", origin, flush=True)
+    return hcp_labels_from_annot(own, mesh)
 
 
 # --- Subcortex (TRIBE v2's subcortical checkpoint) ---------------------------
