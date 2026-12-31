@@ -7,7 +7,7 @@ GitHub: https://github.com/RehanKrish21/Neuro-engagement-forecasts
 > **Results in brief:**
 > 1. **Brain responses predicted by Meta's TRIBE v2 forecast the hook.** In a pre-registered, independently reviewed test on Snapchat videos, they added significant predictive value beyond metadata for whether viewers stay past the first 5 seconds (gain +0.11 in rank correlation, 95% CI 0.07–0.16; permutation p = 0.005).
 > 2. **The AI features TRIBE is built on predict even better.** A CLIP image model frozen in advance reaches ρ = 0.54 on 595 never-used videos (metadata: 0.13). The brain layer's value is **interpretability**, not extra accuracy.
-> 3. **Real brain data adds a signal the AI brain model can't:** a reward-region response learned from real fMRI forecasts the hook too, but in the opposite direction to the classic YouTube finding, and mostly through content.
+> 3. **Real brain data adds a signal the AI brain model can't:** a reward-region response learned from real fMRI forecasts the hook too, but in the opposite direction to the classic YouTube finding, and mostly through content. This held in a locked test on 595 never-used videos (ρ = −0.29, 95% CI −0.36 to −0.21).
 > 4. **What hooks people:** meme-style images, text on screen, a loud first second and early speech hold viewers. Silence, face close-ups and scenic shots lose them. 15 of 17 of these directions replicated on fresh videos.
 
 ## The idea
@@ -134,8 +134,11 @@ The run-4 findings were found by looking, so I froze the trained models before a
 | The hook directions (meme, text on screen, loud start, early silence…) hold | ✅ **confirmed** | **15 of 17** as predicted (sign test p = 0.001) |
 | Sound adds to vision | ⚪ inconclusive | averaging in sound: −0.01 [−0.05, +0.02] |
 | Words add nothing beyond metadata | ❌ **refuted** | title meaning +0.10 [0.02, 0.18]; on-screen text +0.08 [−0.03, 0.17] |
+| The real-fMRI reward readout goes *against* the hook | ✅ **confirmed** | ρ = **−0.29** [−0.36, −0.21] (exploratory: −0.27) |
 
 **Bottom line:** what the opening *shows* predicts the hook, and the "what hooks people" pattern replicates. Two claims didn't survive: sound adding to vision, and titles adding nothing. Reporting the misses alongside the hits is what makes the hits believable.
+
+**Still running:** three claims about TRIBE's predicted brain responses need TRIBE on all 595 videos (392 done so far). By a rule written down in advance, nothing is scored until every video has been tried.
 
 ### Does the brain model match real brains on short clips? (in-sample check)
 
@@ -152,7 +155,8 @@ TRIBE only predicts the cortex, but the reward signal that forecast YouTube enga
 1. **The reward region responds reliably to what a clip shows.** It is partly predictable from the clip's captions (r = 0.32) or images (r = 0.19) on clips the model never saw. It peaked for consumption: drinking, chewing, baking.
 2. **I applied the image-based prediction to the 1,340 Snapchat openings.** A predicted reward response forecasts the hook (ρ = −0.27, beating 5,000 readouts trained on shuffled brain data, p = 0.008), and adding this one number lifts metadata from 0.22 to 0.34.
 3. **The direction is opposite to the classic finding.** Openings the readout rates as rewarding (face close-ups, food) hold viewers *less* than memes, sports and games.
-4. **It's mostly content, and a big extrapolation.** Beyond CLIP's scene labels it adds only +0.02, and the scanner clips (everyday events) look very different from Snapchat openings.
+4. **It held on new videos.** The readout and the claim were fixed in advance, then applied to the 595 never-used videos: ρ = **−0.29** (95% CI −0.36 to −0.21), the same direction and size.
+5. **It's mostly content, and a big extrapolation.** Beyond CLIP's scene labels it adds only +0.02, and the scanner clips (everyday events) look very different from Snapchat openings.
 
 **Takeaway:** real brain data contributes a signal the AI brain model can't, but testing "reward → engagement" properly needs brain recordings on short-form videos themselves.
 
@@ -209,6 +213,7 @@ TRIBE only predicts the cortex, but the reward signal that forecast YouTube enga
 
 ## Next steps
 
+- **Finish the locked confirmation:** the three TRIBE claims on the 595 fresh videos (one more GPU session).
 - **A second dataset** (SMP-Video, a different platform with creator IDs), to test whether these patterns generalise beyond Snapchat.
 - **Brain recordings on short-form video:** EEG or fMRI on SnapUGC openings through a university lab, the clean test of "reward response → engagement".
 - **A demo:** upload a clip, get a hook score and a second-by-second explanation.
