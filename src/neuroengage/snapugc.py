@@ -321,7 +321,7 @@ def build_manifest(
     df["path"] = [str(videos_dir / f"{vid}.mp4") for vid in df["video_id"]]
     include_ids = set(include_ids or ())
     keep = df["video_id"].isin(include_ids).to_numpy()
-    exists = np.array([Path(p).is_file() for p in df["path"]])
+    exists = np.array([Path(p).is_file() for p in df["path"]], dtype=bool)
     if not (exists | keep).any():
         raise FileNotFoundError(f"None of the labelled videos found under {videos_dir}")
     logger.info("SnapUGC: %d of %d labelled videos are on disk, %d already processed",

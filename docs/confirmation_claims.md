@@ -94,3 +94,9 @@ No TRIBE prediction for these videos exists yet, and B4 has not been computed. T
 - What it does not show: the readout predicts measured accumbens responses only weakly (held-out r = 0.19), and it reads the videos through CLIP embeddings. Nobody's brain was measured on these videos.
 
 **B1–B3: not scored yet.** After the first GPU session (2026-12-31), 392 of the 595 videos have TRIBE predictions, 5 failed in TRIBE (its word-to-sentence matching step), and 198 are still to run. No statistic has been computed on the 392.
+
+**Note, 2027-01-01 (before any B1–B3 statistic exists).** A second GPU session ran without the first session's predictions attached, so it started again from video 1 and predicted 372 videos, all of them among the first session's 392. It added no new video, and 198 are still to run.
+
+- **Which copy is used:** for a video predicted twice, whichever copy the finishing session carries over. The two copies are practically the same: across the 372 videos' network time series the mean absolute difference is 0.00003 and the largest 0.0009, against typical values of 0.12 (half-precision arithmetic is not exactly repeatable).
+- **Nothing was scored or compared with ECR** in either session.
+- From version 0.19.2 the code stops a later session that finds no earlier predictions.

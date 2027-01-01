@@ -270,3 +270,35 @@ def test_only_ids_downloads_and_lists_exactly_those_videos(tmp_path, monkeypatch
         assert set(manifest["video_id"]) == set(wanted[1:])  # predicted + downloaded, never an unlisted video
     finally:
         server.shutdown()
+
+
+def test_confirmation_session_without_earlier_predictions_is_stopped(tmp_path, monkeypatch):
+    """A later Stage B session that finds no carried-over predictions must not start again from video 1."""
+    import pytest
+
+    from neuroengage.confirm import confirm_ids
+
+    monkeypatch.delenv("NEUROENGAGE_FIRST_SESSION", raising=False)
+    (tmp_path / "preds").mkdir()
+    first = sorted(confirm_ids())[0]
+    pd.DataFrame({"Id": [first], "ECR": [0.5], "Title": "t", "Description": "", "Download_link": ["http://127.0.0.1:9/a"]}
+                 ).to_csv(tmp_path / "labels.csv", index=False)
+    common = ["--labels", str(tmp_path / "labels.csv"), "--videos-dir", str(tmp_path / "v"), "--n", "595",
+              "--only-ids", "snapugc-confirm", "--done-dir", str(tmp_path / "preds")]
+    for cmd in (["snapugc-download", *common], ["snapugc-prepare", *common, "--out", str(tmp_path / "m.csv")]):
+        with pytest.raises(SystemExit, match="start again"):   # stops before any download or file is written
+            main(cmd)
+    assert not (tmp_path / "v").exists() and not (tmp_path / "m.csv").exists()
+    # a prediction of another video set does not count; one Stage A prediction does
+    (tmp_path / "preds" / "not_a_confirmation_video.npz").write_bytes(b"")
+    with pytest.raises(SystemExit, match="start again"):
+        main(["snapugc-prepare", *common, "--out", str(tmp_path / "m.csv")])
+    (tmp_path / "preds" / f"{first}.npz").write_bytes(b"")
+    main(["snapugc-prepare", *common, "--out", str(tmp_path / "m.csv")])
+    assert list(pd.read_csv(tmp_path / "m.csv", dtype={"video_id": str})["video_id"]) == [first]
+    # the first session says so explicitly, and is then allowed to start with nothing
+    (tmp_path / "preds" / f"{first}.npz").unlink()
+    (tmp_path / "v").mkdir()
+    (tmp_path / "v" / f"{first}.mp4").write_bytes(b"\x00" * 64)
+    main(["snapugc-prepare", *common, "--first-session", "--out", str(tmp_path / "m2.csv")])
+    assert list(pd.read_csv(tmp_path / "m2.csv", dtype={"video_id": str})["video_id"]) == [first]

@@ -48,6 +48,7 @@ def _demo(args) -> None:
 def _snapugc_prepare(args) -> None:
     from .snapugc import build_manifest, done_ids, load_labels
 
+    _refuse_restart(args)
     overrides = {k: v for k, v in (("nawp", args.nawp_col), ("ecr", args.ecr_col)) if v}
     labels = load_labels(args.labels, id_col=args.id_col or None, target_cols=overrides)
     excluded = _excluded(getattr(args, "exclude_ids", ""))
@@ -72,6 +73,28 @@ def _only(spec: str) -> set[str] | None:
 
         return confirm_ids()
     return {ln.strip() for ln in Path(spec).read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+
+
+def _refuse_restart(args) -> None:
+    """Stage B of the locked confirmation runs over several sessions. A later session that finds no
+    predictions from the earlier ones would start again from video 1, so it is stopped here: this
+    check lives in the package, so it also protects a notebook copy that was not re-imported."""
+    import os
+
+    from .snapugc import done_ids
+
+    if getattr(args, "only_ids", "") != "snapugc-confirm" or not args.done_dir:
+        return
+    if getattr(args, "first_session", False) or os.environ.get("NEUROENGAGE_FIRST_SESSION") == "1":
+        return
+    from .confirm import confirm_ids
+
+    if not done_ids(args.done_dir) & confirm_ids():
+        raise SystemExit(
+            "❌ No brain predictions from an earlier session were found, so this session would start again "
+            "from video 1.\n   Add Input → Your Work → the notebook that ran the earlier GPU session (its output "
+            "holds snapugc_confirm_preds.tar), then run again.\n   If no GPU session has run yet: re-import the "
+            "notebook from GitHub and set FIRST_GPU_SESSION = True.")
 
 
 def _excluded(spec: str) -> set[str]:
@@ -148,6 +171,7 @@ def _confirm_snapugc_nacc(args) -> None:
 def _snapugc_download(args) -> None:
     from .snapugc import done_ids, download_videos, load_labels, sample_candidates
 
+    _refuse_restart(args)
     Path(args.videos_dir).mkdir(parents=True, exist_ok=True)
     labels = load_labels(args.labels, id_col=args.id_col or None)
     excluded = _excluded(getattr(args, "exclude_ids", ""))
@@ -500,6 +524,8 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: always include them")
     sp.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to include")
     sp.add_argument("--only-ids", default="", help="'snapugc-confirm' or a file of IDs: use only these videos")
+    sp.add_argument("--first-session", action="store_true",
+                    help="with --only-ids snapugc-confirm: allow a start with no earlier predictions")
     sp.set_defaults(func=_snapugc_prepare)
 
     sd = sub.add_parser("snapugc-download", help="Download a stratified sample of SnapUGC videos")
@@ -513,6 +539,8 @@ def main(argv: list[str] | None = None) -> None:
     sd.add_argument("--done-dir", default="", help="preds/ folder of earlier runs: skip those videos")
     sd.add_argument("--exclude-ids", default="", help="'snapugc-used' or a file of IDs never to sample")
     sd.add_argument("--only-ids", default="", help="'snapugc-confirm' or a file of IDs: download only these videos")
+    sd.add_argument("--first-session", action="store_true",
+                    help="with --only-ids snapugc-confirm: allow a start with no earlier predictions")
     sd.add_argument("--redownload-done", action="store_true",
                     help="Also fetch video files for videos processed in earlier runs (for audio features)")
     sd.add_argument("--mirror", default="", choices=["", "tcm03"],
